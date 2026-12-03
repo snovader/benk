@@ -79,7 +79,7 @@
     "test": "node --no-strip-types --import @snovader/node-hooks/register --enable-source-maps --test 'test/**/*.test.ts'",
     "test:dist": "yarn build && NODE_OPTIONS=--conditions=benk-dist yarn test",
     "test:watch": "node --no-strip-types --import @snovader/node-hooks/register --enable-source-maps --test --watch 'test/**/*.test.ts'",
-    "typecheck": "tsc -p ."
+    "typecheck": "tsrs -p . --fast"
   },
   "devDependencies": {
     "@snovader/node-hooks": "^0.2.1",
@@ -90,8 +90,8 @@
     "hypotes": "^0.3.1",
     "oxfmt": "^0.81.0",
     "oxlint": "^1.96.0",
-    "oxlint-tsgolint": "^7.0.2009",
     "rolldown": "^1.3.4",
+    "tsrs": "^7.1.0-beta",
     "typescript": "^7.0.2"
   }
 }

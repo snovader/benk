@@ -278,48 +278,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@oxlint-tsgolint/darwin-arm64@npm:7.0.2009":
-  version: 7.0.2009
-  resolution: "@oxlint-tsgolint/darwin-arm64@npm:7.0.2009"
-  conditions: os=darwin & cpu=arm64
-  languageName: node
-  linkType: hard
-
-"@oxlint-tsgolint/darwin-x64@npm:7.0.2009":
-  version: 7.0.2009
-  resolution: "@oxlint-tsgolint/darwin-x64@npm:7.0.2009"
-  conditions: os=darwin & cpu=x64
-  languageName: node
-  linkType: hard
-
-"@oxlint-tsgolint/linux-arm64@npm:7.0.2009":
-  version: 7.0.2009
-  resolution: "@oxlint-tsgolint/linux-arm64@npm:7.0.2009"
-  conditions: os=linux & cpu=arm64
-  languageName: node
-  linkType: hard
-
-"@oxlint-tsgolint/linux-x64@npm:7.0.2009":
-  version: 7.0.2009
-  resolution: "@oxlint-tsgolint/linux-x64@npm:7.0.2009"
-  conditions: os=linux & cpu=x64
-  languageName: node
-  linkType: hard
-
-"@oxlint-tsgolint/win32-arm64@npm:7.0.2009":
-  version: 7.0.2009
-  resolution: "@oxlint-tsgolint/win32-arm64@npm:7.0.2009"
-  conditions: os=win32 & cpu=arm64
-  languageName: node
-  linkType: hard
-
-"@oxlint-tsgolint/win32-x64@npm:7.0.2009":
-  version: 7.0.2009
-  resolution: "@oxlint-tsgolint/win32-x64@npm:7.0.2009"
-  conditions: os=win32 & cpu=x64
-  languageName: node
-  linkType: hard
-
 "@oxlint/binding-android-arm-eabi@npm:1.96.0":
   version: 1.96.0
   resolution: "@oxlint/binding-android-arm-eabi@npm:1.96.0"
@@ -644,6 +602,62 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@tsrs/darwin-arm64@npm:7.1.0-beta.tsrs8":
+  version: 7.1.0-beta.tsrs8
+  resolution: "@tsrs/darwin-arm64@npm:7.1.0-beta.tsrs8"
+  conditions: os=darwin & cpu=arm64
+  languageName: node
+  linkType: hard
+
+"@tsrs/darwin-x64@npm:7.1.0-beta.tsrs8":
+  version: 7.1.0-beta.tsrs8
+  resolution: "@tsrs/darwin-x64@npm:7.1.0-beta.tsrs8"
+  conditions: os=darwin & cpu=x64
+  languageName: node
+  linkType: hard
+
+"@tsrs/linux-arm64-gnu@npm:7.1.0-beta.tsrs8":
+  version: 7.1.0-beta.tsrs8
+  resolution: "@tsrs/linux-arm64-gnu@npm:7.1.0-beta.tsrs8"
+  conditions: os=linux & cpu=arm64 & libc=glibc
+  languageName: node
+  linkType: hard
+
+"@tsrs/linux-arm64-musl@npm:7.1.0-beta.tsrs8":
+  version: 7.1.0-beta.tsrs8
+  resolution: "@tsrs/linux-arm64-musl@npm:7.1.0-beta.tsrs8"
+  conditions: os=linux & cpu=arm64 & libc=musl
+  languageName: node
+  linkType: hard
+
+"@tsrs/linux-x64-gnu@npm:7.1.0-beta.tsrs8":
+  version: 7.1.0-beta.tsrs8
+  resolution: "@tsrs/linux-x64-gnu@npm:7.1.0-beta.tsrs8"
+  conditions: os=linux & cpu=x64 & libc=glibc
+  languageName: node
+  linkType: hard
+
+"@tsrs/linux-x64-musl@npm:7.1.0-beta.tsrs8":
+  version: 7.1.0-beta.tsrs8
+  resolution: "@tsrs/linux-x64-musl@npm:7.1.0-beta.tsrs8"
+  conditions: os=linux & cpu=x64 & libc=musl
+  languageName: node
+  linkType: hard
+
+"@tsrs/win32-arm64@npm:7.1.0-beta.tsrs8":
+  version: 7.1.0-beta.tsrs8
+  resolution: "@tsrs/win32-arm64@npm:7.1.0-beta.tsrs8"
+  conditions: os=win32 & cpu=arm64
+  languageName: node
+  linkType: hard
+
+"@tsrs/win32-x64@npm:7.1.0-beta.tsrs8":
+  version: 7.1.0-beta.tsrs8
+  resolution: "@tsrs/win32-x64@npm:7.1.0-beta.tsrs8"
+  conditions: os=win32 & cpu=x64
+  languageName: node
+  linkType: hard
+
 "@types/chai@npm:^5.2.2":
   version: 5.2.3
   resolution: "@types/chai@npm:5.2.3"
@@ -870,8 +884,8 @@ __metadata:
     hypotes: "npm:^0.3.1"
     oxfmt: "npm:^0.81.0"
     oxlint: "npm:^1.96.0"
-    oxlint-tsgolint: "npm:^7.0.2009"
     rolldown: "npm:^1.3.4"
+    tsrs: "npm:^7.1.0-beta"
     typescript: "npm:^7.0.2"
   bin:
     benk-d8: ./source/benk-d8.ts
@@ -1076,35 +1090,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"oxlint-tsgolint@npm:^7.0.2009":
-  version: 7.0.2009
-  resolution: "oxlint-tsgolint@npm:7.0.2009"
-  dependencies:
-    "@oxlint-tsgolint/darwin-arm64": "npm:7.0.2009"
-    "@oxlint-tsgolint/darwin-x64": "npm:7.0.2009"
-    "@oxlint-tsgolint/linux-arm64": "npm:7.0.2009"
-    "@oxlint-tsgolint/linux-x64": "npm:7.0.2009"
-    "@oxlint-tsgolint/win32-arm64": "npm:7.0.2009"
-    "@oxlint-tsgolint/win32-x64": "npm:7.0.2009"
-  dependenciesMeta:
-    "@oxlint-tsgolint/darwin-arm64":
-      optional: true
-    "@oxlint-tsgolint/darwin-x64":
-      optional: true
-    "@oxlint-tsgolint/linux-arm64":
-      optional: true
-    "@oxlint-tsgolint/linux-x64":
-      optional: true
-    "@oxlint-tsgolint/win32-arm64":
-      optional: true
-    "@oxlint-tsgolint/win32-x64":
-      optional: true
-  bin:
-    tsgolint: ./bin/tsgolint.js
-  checksum: 10c0/ab4b53edcba1d68ff1fb29c864039c43c1cb1330a49c78c618fd1780ccf74d8c54ac7a6252e986d641b6a8275fb11656f6bcffd5bf679a83f9b0b5b6e847cf61
-  languageName: node
-  linkType: hard
-
 "oxlint@npm:^1.96.0":
   version: 1.96.0
   resolution: "oxlint@npm:1.96.0"
@@ -1260,6 +1245,42 @@ __metadata:
   version: 3.2.0
   resolution: "tinyrainbow@npm:3.2.0"
   checksum: 10c0/22d9c303cd807026898dcb5ac5ffbf725b5a2cc8d042449769aed8f1266be94de5e95206b76cac948f68facafba5b80e9a9257c82e5fed2651be3fecf2b624ab
+  languageName: node
+  linkType: hard
+
+"tsrs@npm:^7.1.0-beta":
+  version: 7.1.0-beta.tsrs8
+  resolution: "tsrs@npm:7.1.0-beta.tsrs8"
+  dependencies:
+    "@tsrs/darwin-arm64": "npm:7.1.0-beta.tsrs8"
+    "@tsrs/darwin-x64": "npm:7.1.0-beta.tsrs8"
+    "@tsrs/linux-arm64-gnu": "npm:7.1.0-beta.tsrs8"
+    "@tsrs/linux-arm64-musl": "npm:7.1.0-beta.tsrs8"
+    "@tsrs/linux-x64-gnu": "npm:7.1.0-beta.tsrs8"
+    "@tsrs/linux-x64-musl": "npm:7.1.0-beta.tsrs8"
+    "@tsrs/win32-arm64": "npm:7.1.0-beta.tsrs8"
+    "@tsrs/win32-x64": "npm:7.1.0-beta.tsrs8"
+  dependenciesMeta:
+    "@tsrs/darwin-arm64":
+      optional: true
+    "@tsrs/darwin-x64":
+      optional: true
+    "@tsrs/linux-arm64-gnu":
+      optional: true
+    "@tsrs/linux-arm64-musl":
+      optional: true
+    "@tsrs/linux-x64-gnu":
+      optional: true
+    "@tsrs/linux-x64-musl":
+      optional: true
+    "@tsrs/win32-arm64":
+      optional: true
+    "@tsrs/win32-x64":
+      optional: true
+  bin:
+    tsrs: ./bin/tsrs
+    tsrs-lint: ./bin/tsrs-lint
+  checksum: 10c0/7893ec0fe9b925b6a9172b169f44e7e782b67de9a2af30a6e8744bf33c7d3fa041fc0b5a707d6eb606db076f74166155898987290b38e5a61b9fa452c02f2948
   languageName: node
   linkType: hard
 

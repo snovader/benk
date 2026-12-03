@@ -347,6 +347,11 @@ them: the author does.
   `yarn lint:check`, `yarn typecheck`, `yarn test`, and `yarn test:dist`, which
   builds the package and runs the tests on the bundle.
   `.github/workflows/ci.yml` runs the same checks in CI.
+- `yarn typecheck` checks the types with `tsrs --fast`, a Rust port of
+  TypeScript 7 in beta, and oxlint runs its type-aware rules through tsrs's
+  `tsrs-lint`. Its docs say that `--fast` can add or remove diagnostics in a few
+  cases of check order and recursive types. `yarn build` stays on tsc, which
+  writes the declarations that the package publishes.
 - Yarn installs a version of a package only a day after it's published.
   `.yarnrc.yml` exempts `hypotes` and `@snovader/*`, the owner's own packages,
   with `npmPreapprovedPackages`, so that a new version of one installs on the
