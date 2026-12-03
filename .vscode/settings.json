@@ -11,7 +11,7 @@
     "js/ts.tsserver.automaticTypeAcquisition.enabled": false,
     "oxc.path.oxfmt": "node_modules/.bin/oxfmt",
     "oxc.path.oxlint": "node_modules/.bin/oxlint",
-    "oxc.path.tsgolint": "node_modules/.bin/tsgolint",
+    "oxc.path.tsgolint": "node_modules/.bin/tsrs-lint",
     "search.exclude": {
         "**/.yarn": true,
         "**/dist": true

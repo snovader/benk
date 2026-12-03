@@ -8,8 +8,6 @@ export default defineConfig({
         'dist',
         // Yarn writes these in a format of its own
         '**/package.json',
-        // Prose wrapped by hand
-        '**/*.md',
         // Bundles as rolldown writes them, whose positions the fixtures of
         // their traced runs name
         'test/fixtures/v8/bundled/bench.mjs',
