@@ -80,15 +80,15 @@ const FAILED_LINES = 20;
 /** What a traced run wrote */
 export interface TracedOutput {
     /** Its stdout: V8's traces, among what the script wrote */
-    readonly output: string;
+    output: string;
     /** V8's log of the code that it created */
-    readonly codeLog: string;
+    codeLog: string;
     /**
      * The source maps that it read of its scripts, by the URLs of their
      * files, before its `bench()` returned, as `recordSourceMaps()` records
      * them
      */
-    readonly sourceMapFiles: ReadonlyMap<string, SourceMapFile>;
+    sourceMapFiles: Map<string, SourceMapFile>;
 }
 
 /**
@@ -182,7 +182,7 @@ async function recordSourceMap(script: string): Promise<void> {
  */
 export function runTraced(
     script: string,
-    args: readonly string[]
+    args: string[]
 ): Promise<TracedOutput> {
     return inTemporaryDirectory(async directory => {
         const log = join(directory, 'code.log');
@@ -210,13 +210,13 @@ export function runTraced(
 /** A script's run in d8, the V8 shell */
 export interface D8Run {
     /** d8's binary: a name that the PATH has, as `d8`, or a path */
-    readonly d8: string;
+    d8: string;
     /** d8's flags, which come before the script */
-    readonly flags: readonly string[];
+    flags: string[];
     /** The script's path: an ES module, which d8 loads by its path */
-    readonly script: string;
+    script: string;
     /** The script's arguments, which d8 passes it after `--` */
-    readonly args: readonly string[];
+    args: string[];
 }
 
 /**
@@ -267,10 +267,10 @@ export function runTracedInD8({
 
 /** What a process wrote, and how it exited */
 interface CollectedRun {
-    readonly stdout: string;
-    readonly stderr: string;
+    stdout: string;
+    stderr: string;
     /** Its exit code, or the signal that ended it */
-    readonly exit: number | NodeJS.Signals | null;
+    exit: number | NodeJS.Signals | null;
 }
 
 /**
@@ -281,7 +281,7 @@ interface CollectedRun {
 function checkD8Run(
     { stdout, stderr, exit }: CollectedRun,
     script: string,
-    traceFlags: readonly string[]
+    traceFlags: string[]
 ): void {
     if (exit !== 0) {
         const lines = stdout.trimEnd().split(/\r?\n/).slice(-FAILED_LINES);
@@ -316,12 +316,12 @@ function flagName(flag: string): string {
 /** Which functions `reportTracedRun()` lists, and what its heading names */
 export interface TracedReportOptions {
     /** Selects the functions by their names, or none if it lists all */
-    readonly filter?: RegExp;
+    filter?: RegExp;
     /**
      * The engine of the traced run, as `d8 15.8.62.9`, or none for a run in
      * this process's Node
      */
-    readonly engine?: string;
+    engine?: string;
 }
 
 /**
@@ -355,17 +355,17 @@ export async function reportTracedRun(
 /** What a traced run says, as V8's report reads it */
 export interface TracedReport {
     /** V8's traces, placed by the run's markers where they're in order */
-    readonly marked: MarkedOutput;
+    marked: MarkedOutput;
     /** The functions of V8's code log, by their addresses */
-    readonly logged: ReadonlyMap<FunctionAddress, LoggedFunction>;
-    readonly sourceMaps: SourceMaps;
+    logged: Map<FunctionAddress, LoggedFunction>;
+    sourceMaps: SourceMaps;
     /** The functions that the report lists, which the filter selects */
-    readonly reports: FunctionReport[];
+    reports: FunctionReport[];
     /**
      * Whether a script is the benchmark's, or a module that it imports,
      * rather than Node's own, benk's, or code compiled from a string
      */
-    readonly isScript: (url: string) => boolean;
+    isScript: (url: string) => boolean;
 }
 
 /**
@@ -471,10 +471,7 @@ async function readRecorded(path: string): Promise<Map<string, SourceMapFile>> {
  *
  * @throws {Error} If it can't be started.
  */
-function collect(
-    command: string,
-    args: readonly string[]
-): Promise<CollectedRun> {
+function collect(command: string, args: string[]): Promise<CollectedRun> {
     return new Promise((resolve, reject) => {
         const child = spawn(command, args, {
             stdio: ['ignore', 'pipe', 'pipe']

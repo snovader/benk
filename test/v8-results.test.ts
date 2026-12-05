@@ -41,7 +41,7 @@ const LIMITS = {
 };
 
 /** Where V8 placed the `run` of each variant of `bench.ts`, as the traced run read it */
-const RUNS: Readonly<Record<string, readonly [line: number, column: number]>> = {
+const RUNS: Record<string, [line: number, column: number]> = {
     integers: [80, 9],
     mean: [84, 9],
     switching: [90, 9],
@@ -49,7 +49,7 @@ const RUNS: Readonly<Record<string, readonly [line: number, column: number]>> = 
 };
 
 /** The results of a run of `bench.ts`'s group, with its names, from a fake runtime */
-async function benchResults(): Promise<readonly GroupResult[]> {
+async function benchResults(): Promise<GroupResult[]> {
     const runtime = new FakeRuntime();
     const { groups } = await measureGroups(
         [{ name: 'sums', variants: Object.keys(RUNS).map(name => runtime.variant(name, 10)) }],
@@ -92,7 +92,7 @@ function tracedGroups({
 /** What V8 did with each variant of `bench.ts`, by its name, in a version's traced run */
 function variantsOf(
     version: string,
-    groups: readonly TracedGroup[] = tracedGroups()
+    groups: TracedGroup[] = tracedGroups()
 ): Map<string, VariantV8 | null> {
     const { trace, logged } = traced(version);
     const [variants] = variantsV8(results, { trace, timed: [], groups }, logged, undefined);
@@ -103,7 +103,7 @@ function variantsOf(
 describe('variantsV8', () => {
     // The loops of each variant that the traces tie to its run: by Turbofan's
     // compilations, in Node 24, and by Maglev's deoptimizations in each
-    const LOOPS: Readonly<Record<string, Record<string, number>>> = {
+    const LOOPS: Record<string, Record<string, number>> = {
         '24.22.3': { integers: 2, mean: 1, switching: 1, mixed: 0, 'integers A/A': 2 },
         '26.13.0': { integers: 2, mean: 1, switching: 0, mixed: 0, 'integers A/A': 2 },
         '27.0.0-alpha.0.0.0': { integers: 2, mean: 1, switching: 0, mixed: 1, 'integers A/A': 2 }
@@ -270,7 +270,7 @@ describe('readTracedOutput', () => {
     );
 
     /** The output with the five markers of a `bench()` call, each at an offset of the output */
-    const markedAt = (at: readonly number[]): string => {
+    const markedAt = (at: number[]): string => {
         const events = [
             marker({ bench: 0, event: 'start' }),
             marker({ bench: 0, event: 'timed', group: 0 }),

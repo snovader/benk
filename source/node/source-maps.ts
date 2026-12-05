@@ -31,12 +31,12 @@ const WINDOWS_PATH = /^[A-Za-z]:[\\/]/;
  * by, and why those that couldn't be read couldn't
  */
 export class SourceMaps {
-    readonly #maps: ReadonlyMap<string, ScriptSourceMap>;
-    readonly #unread: ReadonlyMap<string, string>;
+    readonly #maps: Map<string, ScriptSourceMap>;
+    readonly #unread: Map<string, string>;
 
     constructor(
-        maps: ReadonlyMap<string, ScriptSourceMap>,
-        unread: ReadonlyMap<string, string>
+        maps: Map<string, ScriptSourceMap>,
+        unread: Map<string, string>
     ) {
         this.#maps = maps;
         this.#unread = unread;
@@ -57,7 +57,7 @@ export class SourceMaps {
      * Why each script that names a source map that couldn't be read has its
      * own positions, by the script's URL, as `it couldn't be read (ENOENT)`
      */
-    unread(): ReadonlyMap<string, string> {
+    unread(): Map<string, string> {
         return this.#unread;
     }
 }
@@ -75,13 +75,13 @@ export interface SourceMapText {
      * The map, as `its source map, bench.mjs.map,` or `its inline source
      * map`, for a reason that it isn't one
      */
-    readonly named: string;
+    named: string;
     /**
      * The URL that the sources are relative to: the source map's, or the
      * script's for a source map inline
      */
-    readonly base: string;
-    readonly text: string;
+    base: string;
+    text: string;
 }
 
 /**
@@ -101,7 +101,7 @@ export interface SourceMapText {
  */
 export async function readSourceMaps(
     scripts: Iterable<string>,
-    read: ReadonlyMap<string, SourceMapFile> = new Map()
+    read = new Map<string, SourceMapFile>()
 ): Promise<SourceMaps> {
     const unique = Array.from(new Set(scripts));
     const files = await Promise.all(
@@ -168,7 +168,7 @@ export async function readSourceMapFile(
  */
 async function sourceMapFileOf(
     script: string,
-    read: ReadonlyMap<string, SourceMapFile>
+    read: Map<string, SourceMapFile>
 ): Promise<SourceMapFile> {
     const url = fileOf(script)?.href;
     // Strictly, as null is of a script that was read, and names none
@@ -235,11 +235,11 @@ export class ScriptSourceMap {
 
 /** A source map, as far as it's checked before Node's `SourceMap` reads it */
 interface SourceMapJson {
-    readonly version: 3;
-    readonly sourceRoot?: unknown;
-    readonly sources?: unknown;
+    version: 3;
+    sourceRoot?: unknown;
+    sources?: unknown;
     /** The source maps of an index map, which Node's `SourceMap` reads too */
-    readonly sections?: unknown;
+    sections?: unknown;
 }
 
 function isSourceMap(value: unknown): value is SourceMapJson {

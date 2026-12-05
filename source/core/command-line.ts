@@ -15,47 +15,47 @@ import type { BuildName, Group, RunResult, Runtime } from './types.ts';
 
 /** The options of a benchmark script, from its command line */
 export interface CommandOptions {
-    readonly rounds: number;
-    readonly warmupRounds: number;
-    readonly sampleTime: number;
-    readonly aa: boolean;
-    readonly heap: boolean;
+    rounds: number;
+    warmupRounds: number;
+    sampleTime: number;
+    aa: boolean;
+    heap: boolean;
     /** Selects groups by name, or none if all of them */
-    readonly filter: RegExp | undefined;
+    filter: RegExp | undefined;
     /** Where to write the results as JSON: a path, `-` for stdout, or none */
-    readonly json: string | undefined;
+    json: string | undefined;
     /**
      * The processes to measure in: this one, and as many more less one, each
      * of which runs the script again, after this one has measured, as
      * `--processes` asks. 1 by default.
      */
-    readonly processes: number;
+    processes: number;
     /**
      * The module of the build to compare with, as `--base` names it: a
      * path from the working directory, or none
      */
-    readonly base: string | undefined;
+    base: string | undefined;
     /** The module of the build that's compared with base, as `--head` names it */
-    readonly head: string | undefined;
+    head: string | undefined;
     /**
      * Whether to run the script again with V8's traces, after measuring,
      * and print a report of its hot functions, as `--v8-report` asks, and
      * each of the options below
      */
-    readonly v8Report: boolean;
+    v8Report: boolean;
     /** Selects the functions of V8's report by name, or none if all of them */
-    readonly v8Filter: RegExp | undefined;
+    v8Filter: RegExp | undefined;
     /**
      * Whether to check the functions of V8's report against Turbofan's
      * limits, and for deoptimizations in the timed rounds, and fail the run
      * if one fails, as `--v8-check` or `--v8-max-bytecode` asks
      */
-    readonly v8Check: boolean;
+    v8Check: boolean;
     /**
      * The user's limit on the bytecode of a hot function, in bytes, which
      * the check checks too, or none
      */
-    readonly v8MaxBytecode: number | undefined;
+    v8MaxBytecode: number | undefined;
 }
 
 /** How `bench()` runs, for a script that runs it other than from the shell */
@@ -65,19 +65,19 @@ export interface BenchOptions {
      * from its host by default: `process.argv.slice(2)` in Node, and d8's
      * `arguments`
      */
-    readonly args?: readonly string[];
+    args?: string[];
     /**
      * The runtime that times the variants: `NodeRuntime` by default in
      * Node, and `D8Runtime` in d8
      */
-    readonly runtime?: Runtime;
+    runtime?: Runtime;
     /**
      * Prints a line of the tables: to stdout by default, or to stderr when
      * the JSON goes to stdout
      */
-    readonly print?: (line: string) => void;
+    print?: (line: string) => void;
     /** Writes the JSON to stdout, when `--json -` asks for it */
-    readonly write?: (text: string) => void;
+    write?: (text: string) => void;
     /**
      * Prints what the script adds to the tables, such as a table of sizes,
      * with the `print` that printed them: `bench()` calls it last, with
@@ -86,7 +86,7 @@ export interface BenchOptions {
      * tables to stderr. The traced run of `--v8-report` prints nothing, so
      * it doesn't call it.
      */
-    readonly after?: AfterBench;
+    after?: AfterBench;
 }
 
 /** What `bench()` calls after a run, with where it printed, and the results */
@@ -149,7 +149,7 @@ const OPTIONS: ArgumentSpec = {
  * @throws {RangeError} If a number is out of its range.
  * @throws {SyntaxError} If a filter isn't a regular expression.
  */
-export function parseOptions(args: readonly string[]): CommandOptions {
+export function parseOptions(args: string[]): CommandOptions {
     const { values, flags } = readArguments(args, OPTIONS);
     const v8MaxBytecode = maxBytecodeOption(values.get('v8-max-bytecode'));
     const v8Check = (flags.get('v8-check') ?? false) || v8MaxBytecode != null;
@@ -213,7 +213,7 @@ export function measureAndPrint(
     options: PrintedRunOptions,
     runtime: Runtime,
     print: (line: string) => void,
-    preface: readonly string[] = []
+    preface: string[] = []
 ): Promise<RunResult> {
     print(
         describeRun(runtime.description, {

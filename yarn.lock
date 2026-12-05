@@ -550,23 +550,18 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@snovader/node-hooks@npm:^0.2.1":
-  version: 0.2.1
-  resolution: "@snovader/node-hooks@npm:0.2.1"
+"@snovader/node-hooks@npm:^0.3.0":
+  version: 0.3.0
+  resolution: "@snovader/node-hooks@npm:0.3.0"
   dependencies:
     oxc-transform: "npm:^0.161.0"
-  peerDependencies:
-    resolve-pkg-maps: ^1.0.0
-  peerDependenciesMeta:
-    resolve-pkg-maps:
-      optional: true
-  checksum: 10c0/539c4f460993c4fee281020322ce9d43b05ce66ffad54bdc01535d14671010060d6ee89ddeeadd388743829979c259ce990bd227b9d51b13d198bbc7563be5df
+  checksum: 10c0/2980282e15a2325e859f3df2ba95a991edb07f4fa5f7d03d88e4bdb03ddf24ad3317ec217b24da795000f1a994a36fc2502068a5c8eb11d0c197f9c627d5d191
   languageName: node
   linkType: hard
 
-"@snovader/oxc-config@npm:^0.4.0":
-  version: 0.4.0
-  resolution: "@snovader/oxc-config@npm:0.4.0"
+"@snovader/oxc-config@npm:^0.5.0":
+  version: 0.5.0
+  resolution: "@snovader/oxc-config@npm:0.5.0"
   peerDependencies:
     hypotes: ^0.3.0
     oxfmt: ^0.81.0
@@ -584,7 +579,7 @@ __metadata:
       optional: true
     tsrs:
       optional: true
-  checksum: 10c0/043513be8b8c3c9d8bb4eb28f6060937643593e57fc87d42f97ca49eb904b80e3eba50380b959e891a4d93e8062f5278ebcdfa74375061952316e5a86f7a43c5
+  checksum: 10c0/c4c36ae3f4e2695d4512290fea7a0f4e962f657cb4582333d6e1aebae6a402b33939806529839aa413d863e4af47bec44deb626c7043a7e0c9f2196e8e7e0114
   languageName: node
   linkType: hard
 
@@ -876,8 +871,8 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "benk@workspace:."
   dependencies:
-    "@snovader/node-hooks": "npm:^0.2.1"
-    "@snovader/oxc-config": "npm:^0.4.0"
+    "@snovader/node-hooks": "npm:^0.3.0"
+    "@snovader/oxc-config": "npm:^0.5.0"
     "@snovader/tsconfig": "npm:^0.1.0"
     "@types/node": "npm:^26.6.11"
     fast-check: "npm:^4.11.0"

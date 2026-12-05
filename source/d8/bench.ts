@@ -182,9 +182,9 @@ function checkInD8({
  * the same.
  */
 function d8Builds(
-    modules: Readonly<Record<BuildName, string>>
+    modules: Record<BuildName, string>
 ): Record<BuildName, Build> {
-    const resolved = shellValue(D8_BUILDS) as readonly Build[] | undefined;
+    const resolved = shellValue(D8_BUILDS) as Build[] | undefined;
     const build = (name: BuildName): Build => {
         const module = modules[name];
         const url =
@@ -297,8 +297,8 @@ function compared(
  * The script's arguments, which d8 puts in a global `arguments`. Within a
  * function, `arguments` is the function's own, so this reads the global's.
  */
-function scriptArguments(): readonly string[] {
-    const shell = globalThis as { readonly arguments?: readonly string[] };
+function scriptArguments(): string[] {
+    const shell = globalThis as { arguments?: string[] };
 
     return shell.arguments ?? [];
 }

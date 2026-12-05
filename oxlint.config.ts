@@ -61,6 +61,15 @@ export default defineConfig({
                     }
                 ]
             }
+        },
+        {
+            // The benchmarks whose traced runs and source maps are the
+            // fixtures, whose source stays as it was captured
+            files: [
+                'test/fixtures/v8/bench.ts',
+                'test/fixtures/v8/bundled/sum.ts'
+            ],
+            rules: { 'snovader/no-readonly-types': 'off' }
         }
     ]
 });

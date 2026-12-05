@@ -12,15 +12,15 @@ export const ALLOCATING_CALL = 1024;
 
 /** The lead of a group's ratios, and why */
 export interface LeadChoice {
-    readonly lead: Lead;
-    readonly reason: LeadReason;
+    lead: Lead;
+    reason: LeadReason;
 }
 
 /** What `chooseLead()` reads of each variant */
 export interface LeadInput {
-    readonly summary: Summary;
-    readonly heapBytes: number | null;
-    readonly arrayBufferBytes: number | null;
+    summary: Summary;
+    heapBytes: number | null;
+    arrayBufferBytes: number | null;
 }
 
 /**
@@ -45,7 +45,7 @@ export interface LeadInput {
  */
 export function chooseLead(
     set: Lead | 'auto',
-    variants: readonly LeadInput[]
+    variants: LeadInput[]
 ): LeadChoice {
     if (set !== 'auto') {
         return { lead: set, reason: 'set' };

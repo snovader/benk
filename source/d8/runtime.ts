@@ -20,11 +20,11 @@ declare function version(): string;
 
 declare const os: {
     /** The operating system that d8 was built for, such as `'macos'` */
-    readonly name: string;
+    name: string;
 };
 
 declare const d8: {
-    readonly serializer: {
+    serializer: {
         /** Writes a value as V8's `ValueSerializer` does, for `postMessage` */
         serialize(value: unknown): ArrayBuffer;
     };
@@ -154,7 +154,7 @@ interface V8Statistics {
      * them, and takes them off after a collection, when it has swept the
      * buffers that the collection found dead.
      */
-    readonly amount_of_external_allocated_memory: number;
+    amount_of_external_allocated_memory: number;
 }
 
 /** The functions of d8 that a count of array buffers needs */
@@ -164,14 +164,14 @@ interface Collector {
      * the statistics, it walks the heap, which first finishes V8's sweeping
      * of array buffers.
      */
-    readonly statistics: () => V8Statistics;
+    statistics: () => V8Statistics;
     /**
      * `gc()`, which `--expose-gc` adds: a full collection, or a scavenge of
      * the young generation with `{ type: 'minor' }`
      */
-    readonly collect: (options?: { readonly type: 'minor' }) => void;
+    collect: (options?: { type: 'minor' }) => void;
     /** `%InYoungGeneration()`, which `--allow-natives-syntax` parses */
-    readonly isYoung: (value: object) => boolean;
+    isYoung: (value: object) => boolean;
 }
 
 const MINOR = { type: 'minor' } as const;
@@ -183,8 +183,8 @@ const MINOR = { type: 'minor' } as const;
  */
 function collectorOfShell(): Collector | undefined {
     const shell = globalThis as {
-        readonly getV8Statistics?: unknown;
-        readonly gc?: unknown;
+        getV8Statistics?: unknown;
+        gc?: unknown;
     };
     const { getV8Statistics, gc } = shell;
     const isYoung = compileIsYoung();

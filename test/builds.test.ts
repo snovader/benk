@@ -37,8 +37,8 @@ const BUILDS = ['--base', BASE, '--head', HEAD];
 
 /** A build's module, as the fixtures export it */
 interface Build {
-    readonly NAME: BuildName;
-    readonly NANOSECONDS: { readonly sum: number; readonly sort: number };
+    NAME: BuildName;
+    NANOSECONDS: { sum: number; sort: number };
 }
 
 /** The groups of a build: `sum` and `sort`, which the fake runtime times */
@@ -56,7 +56,7 @@ function groupsOf(runtime: FakeRuntime): GroupsOfBuild<Build> {
 
 /** Compares the fixtures' builds with the fake runtime, and the lines that it prints */
 async function compare(
-    args: readonly string[] = [],
+    args: string[] = [],
     groups?: GroupsOfBuild<Build>
 ): Promise<{ result: RunResult; lines: string[] }> {
     const runtime = new FakeRuntime();
@@ -325,14 +325,14 @@ function around(ratio: number, width: number): [number, number] {
  * around them, or without an A/A copy for null
  */
 function pairResult(
-    head: readonly number[],
-    aa: readonly number[] | null,
+    head: number[],
+    aa: number[] | null,
     { width = 0.01, lead = 'median' }: { width?: number; lead?: Lead } = {}
 ): RunResult {
     const across = (
         name: string,
         role: 'reference' | 'variant' | 'aa',
-        ratios: readonly number[]
+        ratios: number[]
     ): VariantAcrossProcesses => {
         const sorted = ratios.toSorted((a, b) => a - b);
         return {
@@ -513,7 +513,7 @@ describe('withBuilds', () => {
             [alternating(10, 0.9, 1), true],
             [alternating(6, 1.1, 1), false],
             [[1.1, 1, 1.1, 1, 0.99, 1.01, 1.1, 1], false]
-        ] as const) {
+        ] satisfies Array<[number[], boolean]>) {
             const { loadOrder } = comparisonOf(pairResult(ratios, null)).variants[0];
 
             expect(loadOrder.apart, ratios.join(' ')).toBe(apart);
@@ -559,7 +559,7 @@ describe('formatBuilds', () => {
         for (const [ratios, note] of [
             [[null, null], "could not be compared with the A/A copy's in any process"],
             [[1, null], "equalled the A/A copy's in 1, with 1 missing comparison"]
-        ] as const) {
+        ] satisfies Array<[Array<number | null>, string]>) {
             const lines = formatBuilds({ ...builds, variants: [{ ...variant, ratios }] });
             expect(lines.at(-1)).toContain(note);
         }
@@ -573,7 +573,7 @@ describe('formatBuilds', () => {
         const [variant] = comparisonOf(pairResult([1.1], [1], { lead: 'fastest' })).variants;
         const one = {
             ...builds,
-            loadedFirst: ['base'] as const,
+            loadedFirst: ['base'] satisfies BuildName[],
             variants: [{ ...variant, ratios: [0.9] }]
         };
         expect(formatBuilds(one).at(-1)).toContain('round by round, head slower');

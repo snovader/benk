@@ -267,7 +267,7 @@ function leastRounds(count: number): number {
  * out of the others'. A group of one variant gets its change from its own
  * samples alone.
  */
-export function changesOf(samples: readonly Float64Array[]): {
+export function changesOf(samples: Float64Array[]): {
     variants: Array<Change | null>;
     shared: SharedChange | null;
 } {
@@ -280,8 +280,8 @@ export function changesOf(samples: readonly Float64Array[]): {
 
 /** A change, and where it split the rounds */
 interface Found {
-    readonly change: Change;
-    readonly split: number;
+    change: Change;
+    split: number;
 }
 
 /**
@@ -303,9 +303,9 @@ function centeredLogs(samples: Float64Array): Float64Array | null {
  * greatest against the others first, as `changesOf()` describes
  */
 function ownChanges(
-    samples: readonly Float64Array[],
-    found: ReadonlyArray<Found | null>,
-    centered: ReadonlyArray<Float64Array | null>
+    samples: Float64Array[],
+    found: Array<Found | null>,
+    centered: Array<Float64Array | null>
 ): Array<Change | null> {
     const changes: Array<Change | null> = found.map(() => null);
     if (found.length === 1) {
@@ -352,8 +352,8 @@ function ownCandidate(
     times: Float64Array,
     found: Found | null,
     index: number,
-    centered: ReadonlyArray<Float64Array | null>,
-    changes: ReadonlyArray<Change | null>
+    centered: Array<Float64Array | null>,
+    changes: Array<Change | null>
 ): { change: Change; size: number } | null {
     const own = centered[index];
     const others = centered.filter(
@@ -436,9 +436,9 @@ function sizeOf({ before, after }: Change): number {
  * describes, or null
  */
 function sharedChange(
-    samples: readonly Float64Array[],
-    centered: ReadonlyArray<Float64Array | null>,
-    changes: ReadonlyArray<Change | null>
+    samples: Float64Array[],
+    centered: Array<Float64Array | null>,
+    changes: Array<Change | null>
 ): SharedChange | null {
     const candidates = centered.flatMap((logs, index) =>
         logs == null || changes[index] != null ? [] : [{ logs, index }]
@@ -694,12 +694,12 @@ interface RankComparison {
      * How far the rank sum of those rounds is from its mean for rounds
      * whose order doesn't matter, in standard deviations, either way
      */
-    readonly distance: number;
+    distance: number;
     /**
      * The share of the pairs of one of those rounds and one of the others
      * that are ordered as the greater part of them are, from 0.5 to 1
      */
-    readonly separation: number;
+    separation: number;
 }
 
 /**
@@ -784,7 +784,7 @@ export function positionEffectOf(
 }
 
 /** The upper median's offset in sorted rounds after excluding one position */
-function otherMedianOffset(count: number, excluded: readonly number[]): number {
+function otherMedianOffset(count: number, excluded: number[]): number {
     let middle = Math.floor((count - excluded.length) / 2);
     // Each excluded round at or before the target moves it one place right.
     for (const offset of excluded) {
@@ -925,7 +925,7 @@ function ranksOf(samples: Float64Array, order: Int32Array): Float64Array {
 export function medianInterval(
     sorted: ArrayLike<number>,
     confidence = 0.95
-): readonly [low: number, high: number] | null {
+): [low: number, high: number] | null {
     const count = sorted.length;
     const k = binomialTailCount(count, (1 - confidence) / 2);
     return k === 0 ? null : [sorted[k - 1], sorted[count - k]];

@@ -24,19 +24,19 @@ const PREFIX = 'benk-traced-run ';
 /** A variant as the traced run measured it */
 export interface TracedVariant {
     /** Its name in the results */
-    readonly name: string;
-    readonly role: Role;
+    name: string;
+    role: Role;
     /**
      * Where its `run` starts, as V8 places it, before any source map, or
      * null where the traced run couldn't read it
      */
-    readonly run: SourcePosition | null;
+    run: SourcePosition | null;
 }
 
 /** A group as the traced run measured it */
 export interface TracedGroup {
-    readonly name: string;
-    readonly variants: readonly TracedVariant[];
+    name: string;
+    variants: TracedVariant[];
 }
 
 /**
@@ -50,16 +50,16 @@ export interface TracedGroup {
  * - `variants`: its groups, after `end`.
  */
 export type Marker =
-    | { readonly bench: number; readonly event: 'start' | 'end' }
+    | { bench: number; event: 'start' | 'end' }
     | {
-          readonly bench: number;
-          readonly event: 'timed' | 'done';
-          readonly group: number;
+          bench: number;
+          event: 'timed' | 'done';
+          group: number;
       }
     | {
-          readonly bench: number;
-          readonly event: 'variants';
-          readonly groups: readonly TracedGroup[];
+          bench: number;
+          event: 'variants';
+          groups: TracedGroup[];
       };
 
 /** What a traced run's stdout has of a `bench()` call of it */
@@ -68,23 +68,23 @@ export interface TracedBench {
      * V8's traces from the call's start to its end, or all of them where the
      * markers don't place them
      */
-    readonly trace: V8Trace;
+    trace: V8Trace;
     /**
      * The traces of each group's timed rounds, by the group's index: parts
      * of `trace`, with the same objects of its compilations and
      * deoptimizations. None where the markers don't place them.
      */
-    readonly timed: readonly V8Trace[] | undefined;
+    timed: V8Trace[] | undefined;
     /** Its groups, as the run measured them, or none if it didn't say */
-    readonly groups: readonly TracedGroup[] | undefined;
+    groups: TracedGroup[] | undefined;
 }
 
 /** What a traced run's stdout has, placed by its markers */
 export interface MarkedOutput {
     /** All of V8's traces */
-    readonly trace: V8Trace;
+    trace: V8Trace;
     /** Each `bench()` call's, by its number */
-    readonly benches: ReadonlyMap<number, TracedBench>;
+    benches: Map<number, TracedBench>;
 }
 
 /**
@@ -156,7 +156,7 @@ export function readTracedOutput(
  * a line moved to the start of the next piece, so that each marker falls at
  * the start of the line that it fell within. Their text is the same.
  */
-function atLineStarts(pieces: readonly string[]): string[] {
+function atLineStarts(pieces: string[]): string[] {
     const moved = [...pieces];
 
     for (let i = 0; i < moved.length - 1; i++) {
@@ -216,9 +216,9 @@ function markerOf(json: string): Marker | undefined {
 
 /** A part of the output between two markers, and where it is */
 interface Segment {
-    readonly bench: number | undefined;
-    readonly group: number | undefined;
-    readonly trace: V8Trace;
+    bench: number | undefined;
+    group: number | undefined;
+    trace: V8Trace;
 }
 
 /**
@@ -228,7 +228,7 @@ interface Segment {
 class Segments {
     readonly #placed: boolean;
     readonly #segments: Segment[] = [];
-    readonly #groups = new Map<number, readonly TracedGroup[]>();
+    readonly #groups = new Map<number, TracedGroup[]>();
     readonly #benches = new Set<number>();
     #text = '';
     #bench: number | undefined;
@@ -326,7 +326,7 @@ class Segments {
 const EMPTY: V8Trace = { compilations: [], deoptimizations: [], turbofan: [] };
 
 /** Traces one after another, as one */
-function joined(traces: readonly V8Trace[]): V8Trace {
+function joined(traces: V8Trace[]): V8Trace {
     return {
         compilations: traces.flatMap(trace => trace.compilations),
         deoptimizations: traces.flatMap(trace => trace.deoptimizations),

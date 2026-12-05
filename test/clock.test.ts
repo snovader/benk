@@ -10,7 +10,7 @@ import { FakeRuntime, type FakeRuntimeOptions } from './fake-runtime.ts';
 const QUICK = { sampleTime: 0.1, warmupRounds: 1, rounds: 3, aa: false, heap: false };
 
 /** The note of a table whose rounds are too few times the resolution */
-function resolutionNote(lines: readonly string[]): string | undefined {
+function resolutionNote(lines: string[]): string | undefined {
     return lines.find(line => line.includes(" times the timer's resolution, of "));
 }
 

@@ -15,18 +15,18 @@ import type { V8Trace } from './v8-trace.ts';
 
 /** The traces of a group's timed rounds */
 export interface TimedGroup {
-    readonly name: string;
-    readonly trace: V8Trace;
+    name: string;
+    trace: V8Trace;
 }
 
 /** What the check compares the functions with */
 export interface CheckOptions {
-    readonly limits: InliningLimits;
+    limits: InliningLimits;
     /** The user's limit of `--v8-max-bytecode`, or none */
-    readonly maxBytecodeSize: number | undefined;
+    maxBytecodeSize: number | undefined;
     /** Whether a script is the benchmark's, as the report tells them */
-    readonly isScript: (url: string) => boolean;
-    readonly sourceMaps?: SourceMaps;
+    isScript: (url: string) => boolean;
+    sourceMaps?: SourceMaps;
 }
 
 /**
@@ -47,8 +47,8 @@ export interface CheckOptions {
  * can't place them, it doesn't check for deoptimizations, and says so.
  */
 export function checkFunctions(
-    listed: readonly FunctionReport[],
-    timed: readonly TimedGroup[] | undefined,
+    listed: FunctionReport[],
+    timed: TimedGroup[] | undefined,
     options: CheckOptions
 ): V8Check {
     const failures = [
@@ -117,8 +117,8 @@ function sizeFailures(
  * those alike counted together
  */
 function deoptimizationFailures(
-    listed: readonly FunctionReport[],
-    timed: readonly TimedGroup[],
+    listed: FunctionReport[],
+    timed: TimedGroup[],
     sourceMaps: SourceMaps | undefined
 ): V8DeoptimizationFailure[] {
     const reports = new Map(listed.map(report => [report.function, report]));

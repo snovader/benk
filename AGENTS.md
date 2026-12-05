@@ -81,9 +81,15 @@ them: the author does.
 ## Encapsulation and API design
 
 - Prefer private fields and method-style accessors, especially when access
-  performs computation, validation, caching, or other logic. Use `readonly`
-  where the field should not be reassigned. This preference can evolve when
-  language features offer a compelling improvement.
+  performs computation, validation, caching, or other logic. This preference can
+  evolve when language features offer a compelling improvement.
+- Use `readonly` on class fields that aren't reassigned, and in the types of
+  exported constants, which importers share. Leave it off interface and type
+  members, parameters, return types, and a class field's type:
+  `snovader/no-readonly-types` reports it there. A readonly array spreads to
+  every function that the value is passed to, and a member's modifier enforces
+  nothing when a value is assigned. Take a library's readonly type by reference,
+  or copy the value at the boundary.
 - Make construction and conversion intentional, using named factories or
   conversion methods where they clarify semantics.
 - Make call sites understandable. Use options objects for related configuration.

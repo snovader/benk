@@ -351,8 +351,8 @@ async function measureTraced(
  * A/A copy runs its reference's `run`.
  */
 async function tracedGroups(
-    results: readonly GroupResult[],
-    measured: readonly Group[]
+    results: GroupResult[],
+    measured: Group[]
 ): Promise<TracedGroup[]> {
     const runs = results.map((result, i) =>
         result.variants.map(variant => runOf(measured[i], variant))
@@ -417,13 +417,13 @@ function scriptToRunAgain(option: string): string {
 /** What `traceScript()` reports on */
 interface TraceOptions {
     /** The number of the call of `bench()` in the process */
-    readonly call: number;
+    call: number;
     /** Selects the functions that the report lists, and the check checks */
-    readonly filter: RegExp | undefined;
+    filter: RegExp | undefined;
     /** Whether to check the report's functions */
-    readonly check: boolean;
+    check: boolean;
     /** The user's limit on a hot function's bytecode */
-    readonly maxBytecodeSize: number | undefined;
+    maxBytecodeSize: number | undefined;
 }
 
 /**
@@ -507,7 +507,7 @@ async function inliningLimits(check: boolean): Promise<InliningLimits | null> {
  * directory that the script runs in
  */
 function reportLines(
-    reports: readonly FunctionReport[],
+    reports: FunctionReport[],
     { groups, v8Report }: RunResult & { v8Report: V8Report },
     options: Pick<FormatOptions, 'filter' | 'sourceMaps'> &
         Pick<VariantFormat, 'isScript'>
@@ -527,7 +527,7 @@ function reportLines(
 /** The results with each variant's part of V8's report */
 function withReport(
     result: RunResult,
-    variants: ReadonlyArray<ReadonlyArray<VariantV8 | null>> | undefined
+    variants: Array<Array<VariantV8 | null>> | undefined
 ): RunResult {
     return {
         ...result,

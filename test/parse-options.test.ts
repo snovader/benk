@@ -94,7 +94,7 @@ const argumentLists = fc.array(option, { maxLength: 5 }).map(options => options.
  * in one argument, as `--name=value`, `--name` or `--no-name`, or undefined
  * if it rejects them, with a `TypeError`
  */
-function plainArguments(args: readonly string[]): string[] | undefined {
+function plainArguments(args: string[]): string[] | undefined {
     let values: Record<string, string | boolean | undefined>;
     try {
         ({ values } = parseArgs({ ...REFERENCE, args: [...args] }));

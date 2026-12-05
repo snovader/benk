@@ -19,7 +19,7 @@ import type {
 } from './types.ts';
 
 /** The columns of a group's table after the name, and their widths */
-const COLUMNS: ReadonlyArray<readonly [title: string, width: number]> = [
+const COLUMNS: Array<[title: string, width: number]> = [
     ['fastest', 11],
     ['median', 11],
     ['spread', 9],
@@ -58,7 +58,7 @@ const ROUND_TICKS = 50;
 const LONG = `${LONG_CALL / 1000} µs`;
 const ALLOCATING = `${ALLOCATING_CALL / 1024} KiB`;
 
-const LEAD_REASONS: Readonly<Record<LeadReason, string>> = {
+const LEAD_REASONS: Record<LeadReason, string> = {
     set: 'as the group sets',
     'short calls': `every call under ${LONG} and ${ALLOCATING}`,
     'long calls': `a call of ${LONG} or more`,
@@ -171,7 +171,7 @@ function padCell(cell: string, width: number): string {
  */
 function formatResolution(
     resolution: number | null | undefined,
-    variants: readonly VariantResult[]
+    variants: VariantResult[]
 ): string[] {
     if (resolution == null) {
         return [];
@@ -303,7 +303,7 @@ function formatChange(
  */
 function formatSharedChange(
     change: SharedChange | null | undefined,
-    variants: readonly VariantResult[]
+    variants: VariantResult[]
 ): string[] {
     if (change == null) {
         return [];
@@ -341,7 +341,7 @@ function formatSharedChange(
 }
 
 /** Names as a sentence lists them: `a`, `a and b`, or `a, b and c` */
-function formatNames(names: readonly string[]): string {
+function formatNames(names: string[]): string {
     return names.length === 1
         ? names[0]
         : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
@@ -356,7 +356,7 @@ function formatNames(names: readonly string[]): string {
  */
 function formatPositionEffect(
     variant: VariantResult,
-    variants: readonly VariantResult[]
+    variants: VariantResult[]
 ): string[] {
     const { name, positionEffect } = variant;
     if (positionEffect == null) {
@@ -379,7 +379,7 @@ function formatPositionEffect(
  * itself, at the end of the round before, as a rotation of 2 runs each,
  * can't be left out, and its own calls are the likely cause.
  */
-function checkBefore(name: string, before: readonly string[]): string {
+function checkBefore(name: string, before: string[]): string {
     const others = before.filter(other => other !== name);
     if (others.length > 0) {
         return `a group without ${others.join(' and ')} would show whether ${others.length === 1 ? 'it causes' : 'they cause'} it`;
@@ -398,7 +398,7 @@ function checkBefore(name: string, before: readonly string[]): string {
  */
 function ranBefore(
     { positions }: VariantResult,
-    variants: readonly VariantResult[],
+    variants: VariantResult[],
     position: number
 ): string[] {
     const names = new Set<string>();
@@ -470,9 +470,7 @@ function formatOutside({ name, ratio, interval }: VariantResult): string[] {
 const PROCESS_WIDTH = 8;
 
 /** The columns of a group's ratios after those of the processes */
-const PROCESSES_COLUMNS: ReadonlyArray<
-    readonly [title: string, width: number]
-> = [
+const PROCESSES_COLUMNS: Array<[title: string, width: number]> = [
     ['median', 9],
     ['range', 15]
 ];
@@ -569,7 +567,7 @@ function formatProcessesRow(
  * first's, from their rounds, and differ from those that their own tables
  * would have printed
  */
-function formatOtherLeads(lead: Lead, leads: readonly Lead[]): string[] {
+function formatOtherLeads(lead: Lead, leads: Lead[]): string[] {
     const other = leads.flatMap((own, i) => (own === lead ? [] : [i + 1]));
     if (other.length === 0) {
         return [];
@@ -588,7 +586,7 @@ function formatOtherLeads(lead: Lead, leads: readonly Lead[]): string[] {
  * Numbers, or phrases, as a sentence lists them: `2`, `2 and 4`, or
  * `2, 3 and 4`
  */
-function formatList(items: ReadonlyArray<number | string>): string {
+function formatList(items: Array<number | string>): string {
     const last = items[items.length - 1];
 
     return items.length === 1
@@ -699,7 +697,7 @@ function formatWithinAA(
  * process loaded first
  */
 export function describeBuilds(
-    { base, head }: Readonly<Record<BuildName, string>>,
+    { base, head }: Record<BuildName, string>,
     first: BuildName,
     aa: boolean
 ): string {
@@ -709,7 +707,7 @@ export function describeBuilds(
 }
 
 /** The columns of a comparison in one process */
-const BUILD_COLUMNS: ReadonlyArray<readonly [title: string, width: number]> = [
+const BUILD_COLUMNS: Array<[title: string, width: number]> = [
     ['ratio', 9],
     ['95% interval', 15],
     ['A/A interval', 15]
@@ -738,7 +736,7 @@ export function formatBuilds({
 }
 
 /** The paragraph above a comparison's tables */
-function describeComparison(loadedFirst: readonly BuildName[]): string {
+function describeComparison(loadedFirst: BuildName[]): string {
     const count = loadedFirst.length;
     if (count === 1) {
         return `Head against base in this process, which loaded ${loadedFirst[0]} first: each variant's ratio of head's time to base's, by the statistic that its pair leads with. The 95% intervals compare median per-round ratios. With --processes 2 or more, the processes load each build first in turn.`;
@@ -758,7 +756,7 @@ function describeComparison(loadedFirst: readonly BuildName[]): string {
 /** A table of a group's variants across builds, and its notes */
 function formatGroupOfBuilds(
     name: string,
-    variants: readonly VariantAcrossBuilds[],
+    variants: VariantAcrossBuilds[],
     count: number
 ): string[] {
     const [{ lead }] = variants;
@@ -808,7 +806,7 @@ function formatBuildsRow(
     { variant, ratios, intervals, aa, median, range }: VariantAcrossBuilds,
     nameWidth: number
 ): string {
-    const interval = (value: readonly [number, number] | null): string =>
+    const interval = (value: [number, number] | null): string =>
         value == null ? '' : formatInterval(value);
     const [[, ratioWidth], [, intervalWidth], [, aaWidth]] = BUILD_COLUMNS;
     const [[, medianWidth], [, rangeWidth]] = PROCESSES_COLUMNS;
@@ -945,7 +943,7 @@ function printedRatio(ratio: number): number {
 }
 
 /** An interval or a range of ratios, as `0.98–1.01` */
-function formatInterval([low, high]: readonly [number, number]): string {
+function formatInterval([low, high]: [number, number]): string {
     return `${formatRatio(low)}–${formatRatio(high)}`;
 }
 

@@ -4,7 +4,7 @@
 
 /** A way of doing the work that a group times, whose calls a round repeats */
 export interface SyncVariant {
-    readonly name: string;
+    name: string;
     /**
      * The call that's timed. The last result of each round is kept alive, so
      * that the work can't be eliminated. It mustn't return a promise: an
@@ -14,17 +14,17 @@ export interface SyncVariant {
      * as `this`, so that nothing but the call is in the loop. A method that
      * reads `this` needs binding, or an arrow function around it.
      */
-    readonly run: () => unknown;
-    readonly async?: false;
+    run: () => unknown;
+    async?: false;
     /**
      * Prepares one loop of calls before it starts, untimed: each round's,
      * calibration's and heap sample's. It's given the loop's count of calls,
      * so that a variant whose calls each need fresh input, such as an array
      * that a call sorts in place, can prepare that many.
      */
-    readonly setup?: (repetitions: number) => void;
+    setup?: (repetitions: number) => void;
     /** Cleans up after one loop of calls, untimed */
-    readonly teardown?: () => void;
+    teardown?: () => void;
 }
 
 /**
@@ -33,12 +33,12 @@ export interface SyncVariant {
  * measurement of the two loops.
  */
 export interface AsyncVariant {
-    readonly name: string;
+    name: string;
     /** Called without the variant as `this`, as a `SyncVariant`'s is */
-    readonly run: () => PromiseLike<unknown>;
-    readonly async: true;
-    readonly setup?: (repetitions: number) => void | PromiseLike<void>;
-    readonly teardown?: () => void | PromiseLike<void>;
+    run: () => PromiseLike<unknown>;
+    async: true;
+    setup?: (repetitions: number) => void | PromiseLike<void>;
+    teardown?: () => void | PromiseLike<void>;
 }
 
 export type Variant = SyncVariant | AsyncVariant;
@@ -51,17 +51,17 @@ export type Lead = 'fastest' | 'median';
 
 /** Variants that are timed together, interleaved, and reported as one table */
 export interface Group {
-    readonly name: string;
+    name: string;
     /** The first is the reference, which every ratio compares with */
-    readonly variants: readonly Variant[];
+    variants: Variant[];
     /**
      * The statistic that the ratios compare, or `'auto'` to choose it from
      * the calls' time and allocation, as `chooseLead()` describes. `'auto'`
      * by default.
      */
-    readonly lead?: Lead | 'auto';
+    lead?: Lead | 'auto';
     /** Whether to add an A/A pair to this group, in place of the run's option */
-    readonly aa?: boolean;
+    aa?: boolean;
 }
 
 /**
@@ -123,21 +123,21 @@ export interface ArrayBufferMeter {
  */
 export interface RuntimeDescription {
     /** Such as `'Node'` */
-    readonly name: string;
-    readonly version: string;
+    name: string;
+    version: string;
     /** Such as `'V8 14.6.202.33'` */
-    readonly engine: string;
-    readonly platform: string;
-    readonly arch: string;
+    engine: string;
+    platform: string;
+    arch: string;
     /** The processor's model, as the runtime reports it */
-    readonly cpu: string;
+    cpu: string;
     /** The flags that the runtime started with, such as V8's */
-    readonly flags: readonly string[];
+    flags: string[];
     /**
      * What the runtime knows of the process that changes what's timed, such
      * as Node's `'benk from TypeScript source'`
      */
-    readonly processState: readonly string[];
+    processState: string[];
 }
 
 /**
@@ -145,18 +145,18 @@ export interface RuntimeDescription {
  * uses nothing else that's particular to one, such as Node's modules.
  */
 export interface Runtime {
-    readonly description: RuntimeDescription;
+    description: RuntimeDescription;
     /** Creates a timer loop that no other variant's loop shares */
     createTimer(): Timer;
     /** Creates an awaiting timer loop that no other variant's loop shares */
     createAsyncTimer(): AsyncTimer;
     /** Counts heap allocations, where the runtime can */
-    readonly heap: HeapMeter | undefined;
+    heap: HeapMeter | undefined;
     /**
      * Counts the bytes of array buffers outside the heap, where the runtime
      * can. A runtime without it counts none, as one written before it.
      */
-    readonly arrayBuffers?: ArrayBufferMeter;
+    arrayBuffers?: ArrayBufferMeter;
 }
 
 /** Whether a variant is its group's reference, the A/A copy of it, or another */
@@ -165,8 +165,8 @@ export type Role = 'reference' | 'aa' | 'variant';
 /** One of two clusters that a variant's rounds fall into */
 export interface Mode {
     /** The median round of the cluster, in nanoseconds per call */
-    readonly median: number;
-    readonly rounds: number;
+    median: number;
+    rounds: number;
 }
 
 /**
@@ -177,15 +177,15 @@ export interface Mode {
  * another variant's.
  */
 export interface Modes {
-    readonly fast: Mode;
-    readonly slow: Mode;
+    fast: Mode;
+    slow: Mode;
 }
 
 /** Rounds of a variant one after another, before or after a change */
 export interface Segment {
     /** The median round of the segment, in nanoseconds per call */
-    readonly median: number;
-    readonly rounds: number;
+    median: number;
+    rounds: number;
 }
 
 /**
@@ -203,14 +203,14 @@ export type ChangeShape = 'step' | 'drift';
  * group's, as `SharedChange`.
  */
 export interface Change {
-    readonly shape: ChangeShape;
+    shape: ChangeShape;
     /**
      * A step's rounds from the first to the change, or a drift's first
      * rounds, as many as each of two modes needs at least
      */
-    readonly before: Segment;
+    before: Segment;
     /** A step's rounds from the change to the last, or a drift's last rounds */
-    readonly after: Segment;
+    after: Segment;
 }
 
 /** Rounds of a group one after another, before or after a shared change */
@@ -219,8 +219,8 @@ export interface SharedSegment {
      * The median round of the segment, as a factor of each variant's median
      * round, which all of them share
      */
-    readonly factor: number;
-    readonly rounds: number;
+    factor: number;
+    rounds: number;
 }
 
 /**
@@ -231,16 +231,16 @@ export interface SharedSegment {
  * variants that it changed alike.
  */
 export interface SharedChange {
-    readonly shape: ChangeShape;
+    shape: ChangeShape;
     /** A step's rounds before the change, or a drift's first rounds */
-    readonly before: SharedSegment;
+    before: SharedSegment;
     /** A step's rounds after the change, or a drift's last rounds */
-    readonly after: SharedSegment;
+    after: SharedSegment;
     /**
      * The variants whose rounds changed alike, by their indexes in the
      * group's `variants`: two or more, and every one where all did
      */
-    readonly variants: readonly number[];
+    variants: number[];
 }
 
 /**
@@ -251,81 +251,81 @@ export interface SharedChange {
  */
 export interface PositionEffect {
     /** The position, from 0 for the first in a round */
-    readonly position: number;
+    position: number;
     /** The median round in that position, in nanoseconds per call */
-    readonly median: number;
+    median: number;
     /** The median round in the other positions */
-    readonly others: number;
+    others: number;
 }
 
 /** A summary of a variant's rounds, in nanoseconds per call */
 export interface Summary {
-    readonly fastest: number;
+    fastest: number;
     /** The first quartile */
-    readonly q1: number;
+    q1: number;
     /**
      * Of an even count of rounds, the slower of the middle two, as in Go's
      * and C++'s harnesses, so that it's a round's time rather than an
      * average of two
      */
-    readonly median: number;
+    median: number;
     /** The third quartile */
-    readonly q3: number;
-    readonly slowest: number;
+    q3: number;
+    slowest: number;
     /** The interquartile range as a share of the median: 0.02 for 2% */
-    readonly spread: number;
+    spread: number;
     /** The two clusters of the rounds, or null when they don't form two */
-    readonly modes: Modes | null;
+    modes: Modes | null;
 }
 
 export interface VariantResult {
-    readonly name: string;
-    readonly role: Role;
-    readonly async: boolean;
+    name: string;
+    role: Role;
+    async: boolean;
     /** The calls in each round */
-    readonly repetitions: number;
+    repetitions: number;
     /** The time per call of each round, in nanoseconds, in the rounds' order */
-    readonly samples: readonly number[];
+    samples: number[];
     /** The variant's position in each round, from 0 */
-    readonly positions: readonly number[];
-    readonly summary: Summary;
+    positions: number[];
+    summary: Summary;
     /**
      * The change in its time partway through its rounds, where its time
      * against the other variants' moved too, or null where none did. A
      * change that the others share is the group's.
      */
-    readonly change: Change | null;
+    change: Change | null;
     /**
      * The position in the round whose rounds took longer or shorter than
      * its others, or null where none did
      */
-    readonly positionEffect: PositionEffect | null;
+    positionEffect: PositionEffect | null;
     /**
      * The ratio to the reference's time by the group's lead: the fastest
      * round's to the reference's fastest, or the median of the ratios of
      * each round's time to the reference's in the same round. Null if the
      * clock read zero for the reference and the ratio isn't finite.
      */
-    readonly ratio: number | null;
+    ratio: number | null;
     /**
      * A 95% confidence interval of the median of the per-round ratios, or
      * null for the reference, with fewer than 6 rounds, or if either end
      * is unmeasurable
      */
-    readonly interval: readonly [low: number, high: number] | null;
+    interval: [low: number, high: number] | null;
     /**
      * The bytes that a call allocated on the heap, or null where the runtime
      * can't count them or the run didn't. It's an estimate, which noise can
      * take below 0 for a call that allocates nothing.
      */
-    readonly heapBytes: number | null;
+    heapBytes: number | null;
     /**
      * The bytes of array buffers' contents that a call allocated outside the
      * heap, which `heapBytes` leaves out. It's null where the runtime can't
      * count them or the run didn't, and where too few samples could be
      * counted, as when each call starts a garbage collection.
      */
-    readonly arrayBufferBytes: number | null;
+    arrayBufferBytes: number | null;
     /**
      * What V8 did with the variant's code in the traced run of
      * `--v8-report`, as `VariantV8` describes. It's null where no report was
@@ -333,7 +333,7 @@ export interface VariantResult {
      * `measureGroup()`, in d8, and where the traced run had no group or
      * variant of the same name.
      */
-    readonly v8: VariantV8 | null;
+    v8: VariantV8 | null;
 }
 
 /** Why a group's ratios compare the statistic that they do */
@@ -351,11 +351,11 @@ export type LeadReason =
     | 'allocating calls';
 
 export interface GroupResult {
-    readonly name: string;
-    readonly lead: Lead;
-    readonly leadReason: LeadReason;
+    name: string;
+    lead: Lead;
+    leadReason: LeadReason;
     /** The timed rounds, in whole rotations of the variants' order */
-    readonly rounds: number;
+    rounds: number;
     /**
      * The resolution of the runtime's timer loops in nanoseconds, as benk
      * estimates it: the shortest time other than 0 that a timer loop of
@@ -364,24 +364,24 @@ export interface GroupResult {
      * which is longer than the tick. It's null where no such loop read
      * time, as with a virtual clock that only a variant's calls move.
      */
-    readonly timerResolution: number | null;
+    timerResolution: number | null;
     /**
      * The change partway through the rounds that several variants share, or
      * null where none did
      */
-    readonly change: SharedChange | null;
-    readonly variants: readonly VariantResult[];
+    change: SharedChange | null;
+    variants: VariantResult[];
 }
 
 /** The options that a run's results record */
 export interface RecordedOptions {
-    readonly rounds: number;
-    readonly warmupRounds: number;
-    readonly sampleTime: number;
-    readonly aa: boolean;
-    readonly heap: boolean;
+    rounds: number;
+    warmupRounds: number;
+    sampleTime: number;
+    aa: boolean;
+    heap: boolean;
     /** The source of the regular expression that selected groups by name */
-    readonly filter: string;
+    filter: string;
 }
 
 /** The JSON schema produced by this version of benk */
@@ -390,20 +390,20 @@ export const RESULT_SCHEMA = 8;
 /** A run's results, which `JSON.stringify` writes as they are */
 export interface RunResult {
     /** The version of this format, which changes when a field does */
-    readonly schema: typeof RESULT_SCHEMA;
+    schema: typeof RESULT_SCHEMA;
     /** When the run started, as an ISO 8601 string */
-    readonly date: string;
-    readonly runtime: RuntimeDescription;
-    readonly options: RecordedOptions;
+    date: string;
+    runtime: RuntimeDescription;
+    options: RecordedOptions;
     /** The groups that this run measured, in the first of its processes */
-    readonly groups: readonly GroupResult[];
+    groups: GroupResult[];
     /**
      * The script's runs in other processes, after this one, which `bench()`
      * makes with `--processes`, and each variant's ratio in every process.
      * It's null where there were none: without the option, with
      * `--processes 1`, and from `measureGroups()`.
      */
-    readonly processes: Processes | null;
+    processes: Processes | null;
     /**
      * The comparison of two builds that `compareBuilds()` makes: which
      * builds, which of them each process loaded first, and each variant's
@@ -411,13 +411,13 @@ export interface RunResult {
      * the pairs of each variant of the two builds. It's null for `bench()`
      * and from `measureGroups()`.
      */
-    readonly builds: BuildComparison | null;
+    builds: BuildComparison | null;
     /**
      * V8's report of the run's traced run, which Node's `bench()` makes with
      * `--v8-report`. It's null where no report was made: without the
      * option, from `measureGroups()`, and in d8.
      */
-    readonly v8Report: V8Report | null;
+    v8Report: V8Report | null;
 }
 
 // The runs of `--processes`: the script run again in other processes, each
@@ -429,65 +429,63 @@ export interface RunResult {
 /** A run of the script in another process, after the first */
 export interface ProcessRun {
     /** When it started measuring, as an ISO 8601 string */
-    readonly date: string;
+    date: string;
     /**
      * The runtime that it ran in, as `RunResult`'s `runtime` describes the
      * first's. Its flags and process state can differ from the first's.
      */
-    readonly runtime: RuntimeDescription;
+    runtime: RuntimeDescription;
     /** Its groups, as the first run measured them, and in the same order */
-    readonly groups: readonly GroupResult[];
+    groups: GroupResult[];
 }
 
 /** A variant's ratio in each of a run's processes, and their summary */
 export interface VariantAcrossProcesses {
-    readonly name: string;
-    readonly role: Role;
+    name: string;
+    role: Role;
     /**
      * Its ratio to the reference in each process, from the first, by the
      * statistic that its group leads with in the first, or null if unmeasurable
      */
-    readonly ratios: ReadonlyArray<number | null>;
+    ratios: Array<number | null>;
     /**
      * Its 95% interval in each process, as each process's `VariantResult`
      * has it, or null where one has none
      */
-    readonly intervals: ReadonlyArray<
-        readonly [low: number, high: number] | null
-    >;
+    intervals: Array<[low: number, high: number] | null>;
     /**
      * The median of the ratios: of an even count, the greater of the middle
      * two, so that it's a process's ratio. Null for two processes or if
      * any ratio is missing.
      */
-    readonly median: number | null;
+    median: number | null;
     /** The least and the greatest of the ratios, or null if any is missing */
-    readonly range: readonly [low: number, high: number] | null;
+    range: [low: number, high: number] | null;
 }
 
 /** A group's ratios in each of a run's processes */
 export interface GroupAcrossProcesses {
-    readonly name: string;
+    name: string;
     /**
      * The statistic that the group leads with in the first process, which
      * each process's ratio is by
      */
-    readonly lead: Lead;
+    lead: Lead;
     /**
      * The statistic that the group led with in each process's own run, from
      * the first. Where it isn't `lead`, the ratio is from the process's
      * rounds, rather than its own.
      */
-    readonly leads: readonly Lead[];
-    readonly variants: readonly VariantAcrossProcesses[];
+    leads: Lead[];
+    variants: VariantAcrossProcesses[];
 }
 
 /** A run's results in its other processes, and its ratios in all of them */
 export interface Processes {
     /** The runs after the first, in the order that they ran */
-    readonly runs: readonly ProcessRun[];
+    runs: ProcessRun[];
     /** Each group's ratios in every process, by the first's groups */
-    readonly groups: readonly GroupAcrossProcesses[];
+    groups: GroupAcrossProcesses[];
 }
 
 // The comparison of two builds of the code that a script times, which
@@ -513,12 +511,12 @@ export type GroupsOfBuild<M> = (
 /** A build that a run compared */
 export interface Build {
     /** Its module, as `--base` or `--head` named it */
-    readonly module: string;
+    module: string;
     /**
      * The module that the runtime loaded: its file's URL in Node, past any
      * symbolic link, and its absolute path in d8
      */
-    readonly url: string;
+    url: string;
 }
 
 /**
@@ -537,49 +535,45 @@ export interface LoadOrder {
      * The median ratio of the processes that loaded base first, or null
      * where none did or a ratio is missing
      */
-    readonly base: number | null;
+    base: number | null;
     /** The median ratio of the processes that loaded head first, or null */
-    readonly head: number | null;
+    head: number | null;
     /**
      * Whether every ratio of one order lies above every ratio of the other,
      * with enough processes of each that this happens by chance in 5% of
      * runs or fewer, where the order doesn't matter
      */
-    readonly apart: boolean;
+    apart: boolean;
 }
 
 /** A variant's ratio of head's time to base's, in each process */
 export interface VariantAcrossBuilds {
     /** Its group's name, as both builds made it */
-    readonly group: string;
+    group: string;
     /** Its name, as both builds made it */
-    readonly variant: string;
+    variant: string;
     /**
      * The statistic that its pair's group leads with in the first process,
      * which each ratio is by
      */
-    readonly lead: Lead;
+    lead: Lead;
     /** Head's ratio to base in each process, from the first, or null */
-    readonly ratios: ReadonlyArray<number | null>;
+    ratios: Array<number | null>;
     /** The 95% interval of the median per-round ratio in each process, or null */
-    readonly intervals: ReadonlyArray<
-        readonly [low: number, high: number] | null
-    >;
+    intervals: Array<[low: number, high: number] | null>;
     /**
      * The ratios and intervals of base's A/A copy in each process, or null
      * for a run without A/A copies
      */
-    readonly aa: {
-        readonly ratios: ReadonlyArray<number | null>;
-        readonly intervals: ReadonlyArray<
-            readonly [low: number, high: number] | null
-        >;
+    aa: {
+        ratios: Array<number | null>;
+        intervals: Array<[low: number, high: number] | null>;
     } | null;
     /**
      * What each process's rounds showed, or null where head's interval is
      * missing
      */
-    readonly differences: ReadonlyArray<Difference | null>;
+    differences: Array<Difference | null>;
     /**
      * What the processes showed together: what each of them showed, where
      * they agree that head was faster, or slower, or else whether head's
@@ -587,26 +581,26 @@ export interface VariantAcrossBuilds {
      * the same direction by two-sided sign tests at 5%. Null
      * where no process has an interval.
      */
-    readonly difference: Difference | null;
+    difference: Difference | null;
     /**
      * The median of the ratios, as `VariantAcrossProcesses` has it: null
      * for fewer than 3 processes, or if any ratio is missing
      */
-    readonly median: number | null;
+    median: number | null;
     /** The least and the greatest of the ratios, or null if any is missing */
-    readonly range: readonly [low: number, high: number] | null;
+    range: [low: number, high: number] | null;
     /** Its ratios by the build that each process loaded first */
-    readonly loadOrder: LoadOrder;
+    loadOrder: LoadOrder;
 }
 
 /** The two builds that a run compared, and each variant's ratios */
 export interface BuildComparison {
-    readonly base: Build;
-    readonly head: Build;
+    base: Build;
+    head: Build;
     /** The build that each process loaded first, from the first process */
-    readonly loadedFirst: readonly BuildName[];
+    loadedFirst: BuildName[];
     /** Each variant's ratios, one for each of the run's `groups`, in order */
-    readonly variants: readonly VariantAcrossBuilds[];
+    variants: VariantAcrossBuilds[];
 }
 
 // V8's report, from a traced run of the script in another process, which
@@ -616,90 +610,90 @@ export interface BuildComparison {
 /** A position in a script, with a line and column from 1 */
 export interface V8Position {
     /** The script's URL, or '' for code compiled from a string */
-    readonly url: string;
-    readonly line: number;
-    readonly column: number;
+    url: string;
+    line: number;
+    column: number;
 }
 
 /** A function, as V8's code log describes it */
 export interface V8Function {
     /** Its name, or '' */
-    readonly name: string;
+    name: string;
     /** Whether it's a script's top level, rather than a function in it */
-    readonly topLevel: boolean;
+    topLevel: boolean;
     /**
      * Where it starts, in the source that its script's source map names, or
      * null where V8's log hasn't the function
      */
-    readonly position: V8Position | null;
+    position: V8Position | null;
     /** The size of its bytecode, which Turbofan's limits count */
-    readonly bytecodeSize: number | null;
+    bytecodeSize: number | null;
 }
 
 /** Something that happened, and how many times */
-export type V8Counted<T> = T & { readonly count: number };
+export type V8Counted<T> = T & { count: number };
 
 /** A tier that V8 compiled a function to */
 export interface V8Tier {
     /** V8's name of the tier, such as `MAGLEV` or `TURBOFAN_JS` */
-    readonly tier: string;
+    tier: string;
     /** Whether it compiled a running loop, for on-stack replacement */
-    readonly osr: boolean;
+    osr: boolean;
 }
 
 /** Turbofan's decision whether to inline a function into another */
 export interface V8Inlining {
     /** The other function: the one called, or the one compiled */
-    readonly function: V8Function;
-    readonly inlined: boolean;
+    function: V8Function;
+    inlined: boolean;
     /** Why it didn't, where V8 said */
-    readonly reason: string | null;
+    reason: string | null;
 }
 
 /** A deoptimization of a function's optimized code */
 export interface V8Deoptimization {
     /** The tier of the code that deoptimized */
-    readonly tier: string;
+    tier: string;
     /** `deopt-eager`, `deopt-lazy` or `deopt-soft` */
-    readonly kind: string;
-    readonly reason: string;
+    kind: string;
+    reason: string;
     /**
      * Where it deoptimized, and then where each function that it was in was
      * inlined, outwards
      */
-    readonly positions: readonly V8Position[];
+    positions: V8Position[];
 }
 
 /** What V8 did with a function in the traced run */
 export interface V8FunctionReport extends V8Function {
-    readonly tiers: ReadonlyArray<V8Counted<V8Tier>>;
-    readonly deoptimizations: ReadonlyArray<V8Counted<V8Deoptimization>>;
+    tiers: Array<V8Counted<V8Tier>>;
+    deoptimizations: Array<V8Counted<V8Deoptimization>>;
     /**
      * Its Turbofan compilations' decisions of the functions that it calls,
      * counted by compilation
      */
-    readonly callees: ReadonlyArray<V8Counted<V8Inlining>>;
+    callees: Array<V8Counted<V8Inlining>>;
     /** Other functions' Turbofan compilations' decisions of this one */
-    readonly callers: ReadonlyArray<V8Counted<V8Inlining>>;
+    callers: Array<V8Counted<V8Inlining>>;
 }
 
 /** A variant, by its group's name and its own */
 export interface V8VariantName {
-    readonly group: string;
-    readonly variant: string;
+    group: string;
+    variant: string;
 }
 
 /** A deoptimization of a variant's code, and how many were in timed rounds */
 export interface V8VariantDeoptimization extends V8Deoptimization {
     /** Whose code deoptimized: the variant's `run`'s, or a timer loop's */
-    readonly code: 'run' | 'loop';
-    readonly count: number;
+    code: 'run' | 'loop';
+    count: number;
     /**
      * How many of them were in the timed rounds of the variant's group, or
      * null where the traces can't place the timed rounds, as on Windows,
      * where V8's traces reach stdout in chunks of the C runtime's buffer
      */
-    readonly timed: number | null;
+    timed: number | null;
 }
 
 /**
@@ -716,25 +710,25 @@ export interface VariantV8 {
      * Its `run`, or null where the traced run couldn't place it, as a
      * builtin, or V8's log hasn't a function there
      */
-    readonly run: V8Function | null;
+    run: V8Function | null;
     /** The tiers that V8 compiled its `run` to, on its own */
-    readonly runTiers: ReadonlyArray<V8Counted<V8Tier>>;
+    runTiers: Array<V8Counted<V8Tier>>;
     /** Its timer loops that the traces tie to its `run` */
-    readonly loops: number;
+    loops: number;
     /** The tiers that V8 compiled those loops to */
-    readonly loopTiers: ReadonlyArray<V8Counted<V8Tier>>;
+    loopTiers: Array<V8Counted<V8Tier>>;
     /**
      * Turbofan's decisions in its loops' compilations: what it inlined into
      * them, its `run` too, and what it didn't
      */
-    readonly inlining: ReadonlyArray<V8Counted<V8Inlining>>;
+    inlining: Array<V8Counted<V8Inlining>>;
     /** The deoptimizations of its `run`'s code, and of its loops' */
-    readonly deoptimizations: readonly V8VariantDeoptimization[];
+    deoptimizations: V8VariantDeoptimization[];
     /**
      * The other variants of the `bench()` call whose `run` is the same
      * function, and whose loops these are too
      */
-    readonly sharedWith: readonly V8VariantName[];
+    sharedWith: V8VariantName[];
 }
 
 /**
@@ -743,17 +737,17 @@ export interface VariantV8 {
  */
 export interface InliningLimits {
     /** `--max-inlined-bytecode-size`: a function that Turbofan inlines */
-    readonly maxInlinedBytecodeSize: number;
+    maxInlinedBytecodeSize: number;
     /**
      * `--max-inlined-bytecode-size-cumulative`: the functions that one
      * compilation inlines, in all
      */
-    readonly maxInlinedBytecodeSizeCumulative: number;
+    maxInlinedBytecodeSizeCumulative: number;
     /**
      * `--max-inlined-bytecode-size-small`: a small function, which Turbofan
      * inlines beyond the cumulative limit
      */
-    readonly maxInlinedBytecodeSizeSmall: number;
+    maxInlinedBytecodeSizeSmall: number;
 }
 
 /**
@@ -762,22 +756,22 @@ export interface InliningLimits {
  * it compiled or considered
  */
 export interface V8SizeFailure {
-    readonly kind: 'over budget' | 'over limit';
-    readonly function: V8Function;
+    kind: 'over budget' | 'over limit';
+    function: V8Function;
     /** The limit, in bytes of bytecode */
-    readonly limit: number;
+    limit: number;
     /** The functions whose Turbofan compilations considered inlining it */
-    readonly consideredFor: readonly V8Function[];
+    consideredFor: V8Function[];
 }
 
 /** A deoptimization in a group's timed rounds, of the script's code */
 export interface V8DeoptimizationFailure {
-    readonly kind: 'deoptimized';
-    readonly group: string;
+    kind: 'deoptimized';
+    group: string;
     /** The function whose code deoptimized */
-    readonly function: V8Function;
-    readonly deoptimization: V8Deoptimization;
-    readonly count: number;
+    function: V8Function;
+    deoptimization: V8Deoptimization;
+    count: number;
 }
 
 export type V8Failure = V8SizeFailure | V8DeoptimizationFailure;
@@ -785,27 +779,27 @@ export type V8Failure = V8SizeFailure | V8DeoptimizationFailure;
 /** The check of `--v8-check`, of the functions that the report lists */
 export interface V8Check {
     /** Whether no function failed it */
-    readonly passed: boolean;
+    passed: boolean;
     /**
      * Whether it checked for deoptimizations in the timed rounds, which it
      * can't where the traces can't place them, as on Windows
      */
-    readonly deoptimizationsChecked: boolean;
+    deoptimizationsChecked: boolean;
     /** The user's limit of `--v8-max-bytecode`, or null */
-    readonly maxBytecodeSize: number | null;
-    readonly failures: readonly V8Failure[];
+    maxBytecodeSize: number | null;
+    failures: V8Failure[];
 }
 
 /** V8's report of a run, from its traced run */
 export interface V8Report {
     /** The path of the script that was traced */
-    readonly script: string;
+    script: string;
     /** The source of `--v8-filter`, or '' */
-    readonly filter: string;
+    filter: string;
     /** Turbofan's limits, or null where `node --v8-options` didn't give them */
-    readonly limits: InliningLimits | null;
+    limits: InliningLimits | null;
     /** The functions that the report lists, as its text does */
-    readonly functions: readonly V8FunctionReport[];
+    functions: V8FunctionReport[];
     /** The check of `--v8-check`, or null without it */
-    readonly check: V8Check | null;
+    check: V8Check | null;
 }

@@ -56,7 +56,7 @@ export const D8_BUNDLE_URL = pathToFileURL(join(REPOSITORY, D8_BUNDLE)).href;
 export type TracedScript = 'bench' | 'bundle' | 'd8';
 
 /** The directory of each traced run's fixtures, in `fixtures` */
-const DIRECTORIES: Readonly<Record<TracedScript, string>> = {
+const DIRECTORIES: Record<TracedScript, string> = {
     bench: 'v8',
     bundle: join('v8', 'bundled'),
     d8: join('v8', 'd8')
