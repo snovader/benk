@@ -35,9 +35,9 @@ const BUFFER_FLAGS = ['--allow-natives-syntax', '--expose-gc', '--expose-statist
 
 /** What d8 says of itself, and whether 2³⁰ is a small integer in it */
 interface Shell {
-    readonly version: string;
-    readonly platform: string;
-    readonly smallIntegerBits: number;
+    version: string;
+    platform: string;
+    smallIntegerBits: number;
 }
 
 /**
@@ -60,16 +60,16 @@ function askShell(): Shell | undefined {
 
 /** What a run of `d8-driver.ts` printed, and the file that it wrote */
 interface DriverRun {
-    readonly stdout: string;
-    readonly stderr: string;
+    stdout: string;
+    stderr: string;
     /** The bytes of `results.json` in the run's directory, if it has one */
-    readonly results: Buffer | undefined;
+    results: Buffer | undefined;
 }
 
 /** What `d8-driver.ts` prints when `bench()` throws */
 interface DriverError {
-    readonly error: string;
-    readonly calls: number;
+    error: string;
+    calls: number;
 }
 
 /** A script that the tests run in d8 */
@@ -101,11 +101,11 @@ async function bundleDriver(name: Driver): Promise<string> {
 
 interface DriverOptions {
     /** `d8-driver.ts` by default */
-    readonly driver?: Driver;
+    driver?: Driver;
     /** d8's own flags, before the script */
-    readonly flags?: readonly string[];
+    flags?: string[];
     /** The text or bytes of a `results.json` that the directory has before the run */
-    readonly results?: string | Uint8Array;
+    results?: string | Uint8Array;
 }
 
 /**
@@ -113,7 +113,7 @@ interface DriverOptions {
  * arguments after `--`, and returns what it printed and wrote
  */
 async function runDriver(
-    args: readonly string[],
+    args: string[],
     { driver = 'd8-driver', flags = [], results }: DriverOptions = {}
 ): Promise<DriverRun> {
     let code = drivers.get(driver);
@@ -415,9 +415,7 @@ describe('compareBuilds of benk/d8', () => {
     const HEAD = join('test', 'fixtures', 'builds', 'head.ts');
 
     /** Compares the fixtures' builds, at the paths of the arguments, with the fake runtime */
-    async function compareFixtures(
-        args: readonly string[]
-    ): Promise<{ result: RunResult; made: string[] }> {
+    async function compareFixtures(args: string[]): Promise<{ result: RunResult; made: string[] }> {
         const runtime = new FakeRuntime();
         const made: string[] = [];
         const result = await compareBuilds(
@@ -516,7 +514,7 @@ describe('compareBuilds of benk/d8', () => {
                 ['--base', resolve(BASE), '--head', resolve(HEAD), '--processes', '2'],
                 /^Expected no --processes 2 in d8/
             ]
-        ] as const) {
+        ] satisfies Array<[string[], RegExp]>) {
             const run = compareBuilds(() => [], { args });
 
             await expect(run, args.join(' ')).rejects.toThrow(error);

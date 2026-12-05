@@ -12,7 +12,7 @@ const SIZE = 1000;
 const numbers = Array.from({ length: SIZE }, (_, i) => Math.sin(i));
 const floats = Float64Array.from(numbers);
 
-function sumArray(values: readonly number[]): number {
+function sumArray(values: number[]): number {
     let sum = 0;
     for (let i = 0; i < values.length; i++) {
         sum += values[i];

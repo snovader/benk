@@ -88,7 +88,7 @@ function namedAddresses(output: string): Set<string> {
 }
 
 /** Whether a line of the log names one of the addresses */
-function namesOne(line: string, named: ReadonlySet<string>): boolean {
+function namesOne(line: string, named: Set<string>): boolean {
     return Array.from(line.matchAll(/0x([\da-f]+)/g)).some(([, address]) =>
         named.has(BigInt(`0x${address}`).toString(16))
     );

@@ -60,33 +60,33 @@ const SIDE_CHANCE = 0.05;
 /** A variant of the two builds, which a group of its own pairs */
 export interface BuildPair {
     /** The variant's group, by its name in both builds */
-    readonly group: string;
+    group: string;
     /** The variant, by its name in both builds */
-    readonly variant: string;
+    variant: string;
     /** The pair's group: base's variant, then head's */
-    readonly pair: Group;
+    pair: Group;
 }
 
 /** Where a comparison's variants came from, beside a run's results */
 export interface ComparedBuilds {
-    readonly base: Build;
-    readonly head: Build;
+    base: Build;
+    head: Build;
     /** The build that each process loaded first, from the first */
-    readonly loadedFirst: readonly BuildName[];
+    loadedFirst: BuildName[];
     /**
      * The group and variant of each of the run's groups, which are pairs,
      * in the same order
      */
-    readonly origins: ReadonlyArray<Pick<BuildPair, 'group' | 'variant'>>;
+    origins: Array<Pick<BuildPair, 'group' | 'variant'>>;
 }
 
 /** What a process's comparison of builds measured, beside its results */
 export interface Comparison {
-    readonly builds: Readonly<Record<BuildName, Build>>;
+    builds: Record<BuildName, Build>;
     /** The build that the process loaded first */
-    readonly first: BuildName;
+    first: BuildName;
     /** The pairs that it made, as groups */
-    readonly pairs: readonly BuildPair[];
+    pairs: BuildPair[];
 }
 
 /**
@@ -143,7 +143,7 @@ export async function groupsOfBuilds<M>(
 export function withComparison(
     result: RunResult,
     { builds, first, pairs }: Comparison
-): RunResult & { readonly builds: BuildComparison } {
+): RunResult & { builds: BuildComparison } {
     const others = result.processes?.runs.length ?? 0;
     const origins = new Map(pairs.map(pair => [pair.pair.name, pair]));
 
@@ -176,10 +176,7 @@ export function withComparison(
  * build with itself, or if two pairs have one name, as a group `a / b` of
  * a variant `c` and a group `a` of `b / c`.
  */
-export function pairBuilds(
-    base: readonly Group[],
-    head: readonly Group[]
-): BuildPair[] {
+export function pairBuilds(base: Group[], head: Group[]): BuildPair[] {
     checkSameNames(
         base.map(group => group.name),
         head.map(group => group.name),
@@ -247,11 +244,7 @@ function pairsOf(base: Group, head: Group): BuildPair[] {
  * @throws {TypeError} If a name repeats in a build, or only one build has
  * it.
  */
-function checkSameNames(
-    base: readonly string[],
-    head: readonly string[],
-    what: string
-): void {
+function checkSameNames(base: string[], head: string[], what: string): void {
     for (const [build, names] of [
         ['base', base],
         ['head', head]
@@ -336,7 +329,7 @@ function asBuild(variant: Variant, name: BuildName): Variant {
 export function withBuilds<R extends RunResult>(
     result: R,
     { base, head, loadedFirst, origins }: ComparedBuilds
-): R & { readonly builds: BuildComparison } {
+): R & { builds: BuildComparison } {
     const processes = result.processes ?? withProcesses(result, []).processes;
     const variants = processes.groups.map((group, i) =>
         variantAcrossBuilds(group, origins[i], loadedFirst)
@@ -349,7 +342,7 @@ export function withBuilds<R extends RunResult>(
 function variantAcrossBuilds(
     { lead, variants }: GroupAcrossProcesses,
     { group, variant }: Pick<BuildPair, 'group' | 'variant'>,
-    loadedFirst: readonly BuildName[]
+    loadedFirst: BuildName[]
 ): VariantAcrossBuilds {
     // The pair's group has base's variant, head's, and base's A/A copy
     const head = variants.find(other => other.role === 'variant');
@@ -383,8 +376,8 @@ function variantAcrossBuilds(
  * identical code lies apart this way in far fewer than 5% of processes.
  */
 function differenceOf(
-    interval: readonly [number, number] | null,
-    noise: readonly [number, number] | null
+    interval: [number, number] | null,
+    noise: [number, number] | null
 ): Difference | null {
     if (interval == null) {
         return null;
@@ -407,9 +400,9 @@ function differenceOf(
  * It's null where no process has an interval.
  */
 function overallDifference(
-    differences: ReadonlyArray<Difference | null>,
-    ratios: ReadonlyArray<number | null>,
-    noise: ReadonlyArray<number | null> | null
+    differences: Array<Difference | null>,
+    ratios: Array<number | null>,
+    noise: Array<number | null> | null
 ): Difference | null {
     if (differences.every(difference => difference == null)) {
         return null;
@@ -440,7 +433,7 @@ function overallDifference(
  * the sign tests of their ratios instead.
  */
 export function agreedDifference(
-    differences: ReadonlyArray<Difference | null>
+    differences: Array<Difference | null>
 ): 'faster' | 'slower' | null {
     const [first] = differences;
     const agree =
@@ -458,14 +451,14 @@ export function agreedDifference(
  * but contribute to neither side of their sign test.
  */
 export function sidesOf(
-    ratios: ReadonlyArray<number | null>,
-    noise: ReadonlyArray<number | null> | null
+    ratios: Array<number | null>,
+    noise: Array<number | null> | null
 ): {
-    readonly above: number;
-    readonly below: number;
-    readonly aboveBase: number;
-    readonly belowBase: number;
-    readonly comparable: number;
+    above: number;
+    below: number;
+    aboveBase: number;
+    belowBase: number;
+    comparable: number;
 } {
     let above = 0;
     let below = 0;
@@ -498,8 +491,8 @@ function signDifference(above: number, below: number): Difference {
 
 /** A variant's ratios by the build that each process loaded first */
 function loadOrderOf(
-    ratios: ReadonlyArray<number | null>,
-    loadedFirst: readonly BuildName[]
+    ratios: Array<number | null>,
+    loadedFirst: BuildName[]
 ): LoadOrder {
     const ofOrder = (build: BuildName): Array<number | null> =>
         ratios.filter((_, i) => loadedFirst[i] === build);
@@ -514,9 +507,7 @@ function loadOrderOf(
 }
 
 /** Ratios sorted, or null if there are none or any is missing */
-function sortedOrNull(
-    ratios: ReadonlyArray<number | null>
-): Float64Array | null {
+function sortedOrNull(ratios: Array<number | null>): Float64Array | null {
     return ratios.length > 0 && ratios.every(ratio => ratio != null)
         ? sortedCopy(ratios)
         : null;

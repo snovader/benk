@@ -22,78 +22,78 @@ export interface SourcePosition {
      * script that d8 loads, and a CommonJS module of Node's, by its path,
      * whose file's URL this is.
      */
-    readonly url: string;
-    readonly line: number;
-    readonly column: number;
+    url: string;
+    line: number;
+    column: number;
 }
 
 /** A compilation that completed, of `--trace-opt` */
 export interface Compilation {
-    readonly function: FunctionAddress;
+    function: FunctionAddress;
     /** The function's name, or '' */
-    readonly name: string;
+    name: string;
     /** V8's name of the tier, such as `MAGLEV` or `TURBOFAN_JS` */
-    readonly tier: string;
+    tier: string;
     /** Whether it compiled a running loop, for on-stack replacement */
-    readonly osr: boolean;
+    osr: boolean;
 }
 
 /** A deoptimization, of `--trace-deopt-verbose` */
 export interface Deoptimization {
     /** The function whose optimized code deoptimized */
-    readonly function: FunctionAddress;
-    readonly name: string;
+    function: FunctionAddress;
+    name: string;
     /** The tier of the code that deoptimized */
-    readonly tier: string;
+    tier: string;
     /** `deopt-eager`, `deopt-lazy` or `deopt-soft` */
-    readonly kind: string;
-    readonly reason: string;
+    kind: string;
+    reason: string;
     /**
      * Where the code deoptimized, first, and then where each function that
      * it was in was inlined, outwards. Empty when V8 printed none.
      */
-    readonly positions: readonly SourcePosition[];
+    positions: SourcePosition[];
 }
 
 /** A function that Turbofan considered inlining into one that it compiled */
 export interface InliningCandidate {
-    readonly function: FunctionAddress;
-    readonly name: string;
+    function: FunctionAddress;
+    name: string;
     /** The size of its bytecode, when V8 printed it */
-    readonly bytecodeSize: number | undefined;
+    bytecodeSize: number | undefined;
     /** Whether Turbofan inlined it, at one of its calls at least */
-    readonly inlined: boolean;
+    inlined: boolean;
     /** Why it didn't, when V8 said */
-    readonly reason: string | undefined;
+    reason: string | undefined;
 }
 
 /** A compilation by Turbofan, and its decisions of `--trace-turbo-inlining` */
 export interface TurbofanCompilation {
-    readonly function: FunctionAddress;
-    readonly name: string;
-    readonly osr: boolean;
+    function: FunctionAddress;
+    name: string;
+    osr: boolean;
     /** In the order that Turbofan first considered them */
-    readonly candidates: readonly InliningCandidate[];
+    candidates: InliningCandidate[];
 }
 
 /** What V8's traces on stdout say of a run */
 export interface V8Trace {
-    readonly compilations: readonly Compilation[];
-    readonly deoptimizations: readonly Deoptimization[];
-    readonly turbofan: readonly TurbofanCompilation[];
+    compilations: Compilation[];
+    deoptimizations: Deoptimization[];
+    turbofan: TurbofanCompilation[];
 }
 
 /** A function of `--log-code`'s log, from the creation of its code */
 export interface LoggedFunction {
-    readonly function: FunctionAddress;
+    function: FunctionAddress;
     /** Its name, or '' */
-    readonly name: string;
+    name: string;
     /** Whether it's a script's top level, rather than a function in it */
-    readonly topLevel: boolean;
+    topLevel: boolean;
     /** Where it starts */
-    readonly position: SourcePosition;
+    position: SourcePosition;
     /** The size of its bytecode, if the log has its creation */
-    readonly bytecodeSize: number | undefined;
+    bytecodeSize: number | undefined;
 }
 
 /**
@@ -327,7 +327,7 @@ function compilationOf(match: RegExpExecArray): Compilation {
  */
 function deoptimizationOf(
     match: RegExpExecArray,
-    lines: readonly string[],
+    lines: string[],
     from: number
 ): Deoptimization {
     const [, kind, reason, name, address, tier] = match;
@@ -347,10 +347,7 @@ function deoptimizationOf(
  * comes before the line of `[bailout end` that ends its block, and is the
  * next line in the versions checked
  */
-function positionsAfter(
-    lines: readonly string[],
-    from: number
-): SourcePosition[] {
+function positionsAfter(lines: string[], from: number): SourcePosition[] {
     for (let i = from; i < lines.length; i++) {
         if (lines[i].startsWith('[bailout')) {
             break;
@@ -391,7 +388,7 @@ class TurbofanBuilder {
     readonly #function: FunctionAddress;
     readonly #name: string;
     readonly #osr: boolean;
-    readonly #candidates = new Map<FunctionAddress, CandidateBuilder>();
+    readonly #candidates = new Map<FunctionAddress, InliningCandidate>();
 
     constructor([, name, address, , osr]: RegExpExecArray) {
         this.#function = untagged(address);
@@ -441,7 +438,7 @@ class TurbofanBuilder {
     }
 
     /** The candidate whose address and name a match captures first */
-    #candidate([, address, name]: RegExpExecArray): CandidateBuilder {
+    #candidate([, address, name]: RegExpExecArray): InliningCandidate {
         const key = untagged(address);
         let candidate = this.#candidates.get(key);
         if (candidate == null) {
@@ -458,10 +455,6 @@ class TurbofanBuilder {
         return candidate;
     }
 }
-
-type CandidateBuilder = {
-    -readonly [Key in keyof InliningCandidate]: InliningCandidate[Key];
-};
 
 /** A reason in words, of V8 13.6's number or of a later version's words */
 function reasonOf(reason: string | undefined): string | undefined {

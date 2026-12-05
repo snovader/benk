@@ -35,15 +35,15 @@ export const FIRST_BUILD = 'BENK_FIRST_BUILD';
 /** A run of a script in a child Node process */
 export interface ChildRun {
     /** What the run is, as an error names it: `the traced run of bench.ts` */
-    readonly name: string;
+    name: string;
     /** Node's arguments: its flags, then the script and its arguments */
-    readonly args: readonly string[];
+    args: string[];
     /** The environment variable that marks the run, and its value */
-    readonly mark: readonly [variable: RunMarker, value: string];
+    mark: [variable: RunMarker, value: string];
     /** Whether to collect what the child writes to stdout, or to drop it */
-    readonly stdout: 'collect' | 'drop';
+    stdout: 'collect' | 'drop';
     /** The build that `compareBuilds()` loads first in the child, or base */
-    readonly firstBuild?: BuildName;
+    firstBuild?: BuildName;
 }
 
 /**

@@ -42,8 +42,8 @@ const MEDIAN_PROCESSES = 3;
  */
 export function withProcesses(
     first: RunResult,
-    runs: readonly ProcessRun[]
-): RunResult & { readonly processes: Processes } {
+    runs: ProcessRun[]
+): RunResult & { processes: Processes } {
     for (const [i, run] of runs.entries()) {
         checkGroups(first.groups, run.groups, i + 2);
     }
@@ -55,9 +55,7 @@ export function withProcesses(
 }
 
 /** A group's ratios in each process, by the first process's lead */
-function groupAcrossProcesses(
-    groups: readonly GroupResult[]
-): GroupAcrossProcesses {
+function groupAcrossProcesses(groups: GroupResult[]): GroupAcrossProcesses {
     const [{ name, lead, variants }] = groups;
 
     return {
@@ -72,7 +70,7 @@ function groupAcrossProcesses(
 
 /** The ratios of a group's variant, by its index, in each process */
 function variantAcrossProcesses(
-    groups: readonly GroupResult[],
+    groups: GroupResult[],
     index: number,
     lead: Lead
 ): VariantAcrossProcesses {
@@ -119,8 +117,8 @@ function ratioIn(group: GroupResult, index: number, lead: Lead): number | null {
  * @throws {Error} If it didn't, naming the first group that differs.
  */
 function checkGroups(
-    first: readonly GroupResult[],
-    other: readonly GroupResult[],
+    first: GroupResult[],
+    other: GroupResult[],
     number: number
 ): void {
     const expected = first.map(describeGroup);

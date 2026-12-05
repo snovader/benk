@@ -66,9 +66,9 @@ export function plainReport(report: FunctionReport): V8FunctionReport {
 /** Where a variant measured in a group of the results was in the traced run */
 interface PairedVariant {
     /** The group's index in the results and in the traced run */
-    readonly group: number;
-    readonly groupName: string;
-    readonly traced: TracedVariant;
+    group: number;
+    groupName: string;
+    traced: TracedVariant;
 }
 
 /**
@@ -79,9 +79,9 @@ interface PairedVariant {
  * A variant without a pair has null.
  */
 export function variantsV8(
-    groups: readonly GroupResult[],
+    groups: GroupResult[],
     bench: TracedBench,
-    logged: ReadonlyMap<FunctionAddress, LoggedFunction>,
+    logged: Map<FunctionAddress, LoggedFunction>,
     sourceMaps: SourceMaps | undefined
 ): Array<Array<VariantV8 | null>> {
     const paired = pairVariants(groups, bench);
@@ -100,7 +100,7 @@ export function variantsV8(
 }
 
 function pairVariants(
-    groups: readonly GroupResult[],
+    groups: GroupResult[],
     bench: TracedBench
 ): Array<Array<PairedVariant | null>> {
     return groups.map((group, i) => {
@@ -117,21 +117,21 @@ function pairVariants(
 
 /** What the traces tie to the variants of a `bench()` call */
 class Attribution {
-    readonly #variants: readonly PairedVariant[];
+    readonly #variants: PairedVariant[];
     readonly #bench: TracedBench;
-    readonly #logged: ReadonlyMap<FunctionAddress, LoggedFunction>;
+    readonly #logged: Map<FunctionAddress, LoggedFunction>;
     readonly #original: (position: SourcePosition) => SourcePosition;
     /** What V8 did with each function in the `bench()` call */
-    readonly #functions: ReadonlyMap<FunctionAddress, FunctionReport>;
+    readonly #functions: Map<FunctionAddress, FunctionReport>;
     /** The functions at each `run`'s position, as the log has them */
-    readonly #runs: ReadonlyMap<string, readonly FunctionAddress[]>;
+    readonly #runs: Map<string, FunctionAddress[]>;
     /** The timer loops tied to each `run`, by its position */
-    readonly #loops: ReadonlyMap<string, ReadonlySet<FunctionAddress>>;
+    readonly #loops: Map<string, Set<FunctionAddress>>;
 
     constructor(
-        variants: readonly PairedVariant[],
+        variants: PairedVariant[],
         bench: TracedBench,
-        logged: ReadonlyMap<FunctionAddress, LoggedFunction>,
+        logged: Map<FunctionAddress, LoggedFunction>,
         sourceMaps: SourceMaps | undefined
     ) {
         this.#variants = variants;
@@ -186,7 +186,7 @@ class Attribution {
         };
     }
 
-    #reports(addresses: readonly FunctionAddress[]): FunctionReport[] {
+    #reports(addresses: FunctionAddress[]): FunctionReport[] {
         return addresses
             .map(address => this.#functions.get(address))
             .filter(report => report != null);
@@ -196,7 +196,7 @@ class Attribution {
      * The function of a `run`, as the traces name it, or as the log does,
      * if the traces don't, as for a `run` that V8 didn't optimize
      */
-    #runFunction(runs: readonly FunctionAddress[]): V8Function | null {
+    #runFunction(runs: FunctionAddress[]): V8Function | null {
         const [first] = runs;
         if (first == null) {
             return null;
@@ -220,8 +220,8 @@ class Attribution {
      * counted together, with how many were in its group's timed rounds
      */
     #deoptimizations(
-        runs: ReadonlySet<FunctionAddress>,
-        loops: ReadonlySet<FunctionAddress>,
+        runs: Set<FunctionAddress>,
+        loops: Set<FunctionAddress>,
         group: number
     ): V8VariantDeoptimization[] {
         // Parts of the call's traces, of the same deoptimizations, where the
@@ -287,8 +287,8 @@ class Attribution {
 /** Whose code a function's is: a variant's `run`'s, a loop's, or neither */
 function codeOf(
     address: FunctionAddress,
-    runs: ReadonlySet<FunctionAddress>,
-    loops: ReadonlySet<FunctionAddress>
+    runs: Set<FunctionAddress>,
+    loops: Set<FunctionAddress>
 ): 'run' | 'loop' | undefined {
     if (runs.has(address)) {
         return 'run';
@@ -302,15 +302,15 @@ function codeOf(
  * functions compiled from a string, as `new Function` compiles them
  */
 class LoopTable {
-    readonly #positions: ReadonlyMap<string, readonly RunPosition[]>;
-    readonly #logged: ReadonlyMap<FunctionAddress, LoggedFunction>;
+    readonly #positions: Map<string, RunPosition[]>;
+    readonly #logged: Map<FunctionAddress, LoggedFunction>;
     /** The position of each function at a `run`'s, by its address */
-    readonly #runOf: ReadonlyMap<FunctionAddress, string>;
+    readonly #runOf: Map<FunctionAddress, string>;
 
     constructor(
-        runs: ReadonlyMap<string, readonly FunctionAddress[]>,
-        positions: readonly RunPosition[],
-        logged: ReadonlyMap<FunctionAddress, LoggedFunction>
+        runs: Map<string, FunctionAddress[]>,
+        positions: RunPosition[],
+        logged: Map<FunctionAddress, LoggedFunction>
     ) {
         this.#positions = Map.groupBy(
             positions,
@@ -378,11 +378,11 @@ class LoopTable {
 
 /** A `run`'s position, and its key */
 interface RunPosition {
-    readonly key: string;
-    readonly position: SourcePosition;
+    key: string;
+    position: SourcePosition;
 }
 
-function runPositions(variants: readonly PairedVariant[]): RunPosition[] {
+function runPositions(variants: PairedVariant[]): RunPosition[] {
     const positions = new Map<string, RunPosition>();
     for (const { traced } of variants) {
         if (traced.run != null) {
@@ -396,8 +396,8 @@ function runPositions(variants: readonly PairedVariant[]): RunPosition[] {
 
 /** The functions that the log has at each `run`'s position, by its key */
 function functionsAt(
-    runs: readonly RunPosition[],
-    logged: ReadonlyMap<FunctionAddress, LoggedFunction>
+    runs: RunPosition[],
+    logged: Map<FunctionAddress, LoggedFunction>
 ): Map<string, FunctionAddress[]> {
     const keys = new Set(runs.map(run => run.key));
     const functions = new Map<string, FunctionAddress[]>();
@@ -427,7 +427,7 @@ function positionKey({ url, line, column }: SourcePosition): string {
 
 /** Counted values as plain data, those that are alike counted together */
 function merged<T, P>(
-    counted: ReadonlyArray<Counted<T>>,
+    counted: Array<Counted<T>>,
     plain: (value: T) => P
 ): Array<V8Counted<P>> {
     const counts = new Map<string, V8Counted<P>>();

@@ -17,7 +17,7 @@ import { childRunValue, FIRST_BUILD } from './child-run.ts';
  * @throws {Error} If a module's file is missing.
  */
 export async function resolveBuilds(
-    modules: Readonly<Record<BuildName, string>>
+    modules: Record<BuildName, string>
 ): Promise<Record<BuildName, Build>> {
     const [base, head] = await Promise.all([
         resolveBuild(modules.base, '--base'),

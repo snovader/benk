@@ -5,26 +5,26 @@
 /** The options that arguments may set, by name, without their `--` */
 export interface ArgumentSpec {
     /** Options that take a value, as `--rounds 51` */
-    readonly values: ReadonlySet<string>;
+    values: Set<string>;
     /** Options that take none, as `--aa`, and that `--no-aa` negates */
-    readonly flags: ReadonlySet<string>;
+    flags: Set<string>;
 }
 
 /** What arguments set: only the options that they name */
 export interface ArgumentValues {
-    readonly values: ReadonlyMap<string, string>;
-    readonly flags: ReadonlyMap<string, boolean>;
+    values: Map<string, string>;
+    flags: Map<string, boolean>;
 }
 
 /** An option as an argument names it, before it's checked */
 interface Token {
     /** The option's name, without `--` */
-    readonly name: string;
+    name: string;
     /** The argument that named it, for errors */
-    readonly raw: string;
-    readonly value: string | undefined;
+    raw: string;
+    value: string | undefined;
     /** Whether the value came after `=`, in the same argument */
-    readonly inline: boolean;
+    inline: boolean;
 }
 
 /**
@@ -46,7 +46,7 @@ interface Token {
  * missing or mistyped, or a flag has one.
  */
 export function readArguments(
-    args: readonly string[],
+    args: string[],
     spec: ArgumentSpec
 ): ArgumentValues {
     const values = new Map<string, string>();
@@ -78,7 +78,7 @@ export function readArguments(
  * `--`.
  */
 function* tokenize(
-    args: readonly string[],
+    args: string[],
     spec: ArgumentSpec
 ): Generator<Token, void, undefined> {
     for (let at = 0; at < args.length; at++) {
@@ -139,7 +139,7 @@ function checkedValue({ name, value, inline }: Token): string {
 function namedFlag(
     { name, raw }: Token,
     spec: ArgumentSpec
-): { readonly name: string; readonly set: boolean } {
+): { name: string; set: boolean } {
     if (spec.flags.has(name)) {
         return { name, set: true };
     }

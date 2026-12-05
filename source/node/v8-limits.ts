@@ -29,7 +29,7 @@ const MAX_BUFFER = 16 * 1024 * 1024;
  * @throws {Error} If Node fails to print them.
  */
 export async function readInliningLimits(
-    flags: readonly string[] = process.execArgv
+    flags: string[] = process.execArgv
 ): Promise<InliningLimits | null> {
     const help = await new Promise<string>((resolve, reject) => {
         execFile(

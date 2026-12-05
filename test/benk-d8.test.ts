@@ -37,19 +37,16 @@ const BUILD_HEAD = join('test', 'fixtures', 'builds', 'head.ts');
 
 /** What a run of benk-d8 wrote, and its exit code */
 interface CommandRun {
-    readonly status: number;
-    readonly stdout: string;
-    readonly stderr: string;
+    status: number;
+    stdout: string;
+    stderr: string;
 }
 
 /**
  * Runs benk-d8 with the arguments, from the repository's directory, as the
  * package's scripts run the tests
  */
-async function runCommand(
-    args: readonly string[],
-    env: NodeJS.ProcessEnv = {}
-): Promise<CommandRun> {
+async function runCommand(args: string[], env: NodeJS.ProcessEnv = {}): Promise<CommandRun> {
     try {
         const { stdout, stderr } = await promisify(execFile)(
             process.execPath,
@@ -128,7 +125,7 @@ describe('benk-d8', () => {
                 [missing, D8_BUNDLE, '--', '--base', BUILD_BASE, '--head', BUILD_BASE],
                 'TypeError: Expected --base and --head to name two builds, but both are '
             ]
-        ] as const) {
+        ] satisfies Array<[string[], string]>) {
             const { status, stdout, stderr } = await runCommand(args);
 
             expect(status, args.join(' ')).toBe(1);
@@ -156,10 +153,7 @@ describe('benk-d8', () => {
  * Runs benk-d8 with `fake-d8.ts` as d8, in a mode of its own, and returns
  * what it wrote, and the arguments of each run of d8
  */
-async function runFake(
-    mode: string,
-    args: readonly string[]
-): Promise<CommandRun & { readonly d8Runs: string[][] }> {
+async function runFake(mode: string, args: string[]): Promise<CommandRun & { d8Runs: string[][] }> {
     return inDirectory(async directory => {
         const d8 = join(directory, 'd8');
         const recorded = join(directory, 'args.jsonl');
@@ -180,7 +174,7 @@ async function runFake(
 }
 
 /** A value of each option of the script's that takes one, which it accepts */
-const VALUES: Readonly<Record<string, readonly string[]>> = {
+const VALUES: Record<string, string[]> = {
     rounds: ['6', '31'],
     'warmup-rounds': ['0', '2'],
     'sample-ms': ['0.5', '2'],

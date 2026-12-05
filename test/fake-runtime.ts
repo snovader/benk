@@ -51,13 +51,13 @@ export class FakeHeap implements HeapMeter {
     #samples = 0;
     #releases = 0;
     readonly #overhead: number;
-    readonly #errors: readonly number[];
+    readonly #errors: number[];
 
     /**
      * `overhead` is what each sample counts of its own, and `errors` what
      * the samples count wrongly, in turn
      */
-    constructor(overhead: number, errors: readonly number[]) {
+    constructor(overhead: number, errors: number[]) {
         this.#overhead = overhead;
         this.#errors = errors;
     }
@@ -88,14 +88,14 @@ export class FakeArrayBuffers implements ArrayBufferMeter {
     #samples = 0;
     #releases = 0;
     readonly #collectedAbove: number;
-    readonly #freed: readonly number[];
+    readonly #freed: number[];
 
     /**
      * `collectedAbove` is the most bytes that a sample allocates without a
      * garbage collection, which the meter can't count, and `freed` what the
      * background frees during the samples, in turn
      */
-    constructor(collectedAbove: number, freed: readonly number[]) {
+    constructor(collectedAbove: number, freed: number[]) {
         this.#collectedAbove = collectedAbove;
         this.#freed = freed;
     }
@@ -134,36 +134,36 @@ export class FakeArrayBuffers implements ArrayBufferMeter {
 
 export interface FakeRuntimeOptions {
     /** Whether the runtime counts heap bytes. True by default. */
-    readonly heap?: boolean;
+    heap?: boolean;
     /** What each heap sample counts of its own. 1,000 bytes by default. */
-    readonly heapOverhead?: number;
+    heapOverhead?: number;
     /** What the heap samples count wrongly, in turn. None by default. */
-    readonly heapErrors?: readonly number[];
+    heapErrors?: number[];
     /** Whether the runtime counts array buffers' bytes. True by default. */
-    readonly arrayBuffers?: boolean;
+    arrayBuffers?: boolean;
     /**
      * The most bytes of array buffers that a sample allocates without a
      * garbage collection. No limit by default.
      */
-    readonly bufferCollectedAbove?: number;
+    bufferCollectedAbove?: number;
     /**
      * The bytes of array buffers that the background frees during the
      * samples, in turn. None by default.
      */
-    readonly bufferFrees?: readonly number[];
+    bufferFrees?: number[];
     /** The nanoseconds between the times that the clock reads. 0 by default. */
-    readonly clockTick?: number;
+    clockTick?: number;
     /**
      * The nanoseconds that a call takes when it spends none of its own, as
      * benk's empty calls that time the clock. 1 by default. With 0, the
      * clock moves only when a fake call spends time.
      */
-    readonly emptyCall?: number;
+    emptyCall?: number;
     /**
      * The nanoseconds that the runtime's first loops each spend before
      * their calls, in turn, as cold code does. None by default.
      */
-    readonly coldLoops?: readonly number[];
+    coldLoops?: number[];
 }
 
 export class FakeRuntime implements Runtime {
@@ -185,7 +185,7 @@ export class FakeRuntime implements Runtime {
     /** The last result of the last loop */
     sink: unknown;
     readonly #emptyCall: number;
-    readonly #coldLoops: readonly number[];
+    readonly #coldLoops: number[];
     #loops = 0;
 
     constructor({

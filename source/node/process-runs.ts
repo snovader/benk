@@ -53,14 +53,14 @@ export function recordProcessRun(
  * The runs in other processes so far, each with the results of its calls
  * of `bench()`, by their numbers. Overlapping calls await the same child.
  */
-const runs: Array<Promise<readonly ProcessRun[]>> = [];
+const runs: Array<Promise<ProcessRun[]>> = [];
 
 /** Which call of `bench()` `runInProcesses()` takes the results of */
 export interface ProcessesOptions {
     /** The number of the call in the process, from 0 */
-    readonly call: number;
+    call: number;
     /** The processes in all, this one with them */
-    readonly processes: number;
+    processes: number;
 }
 
 /**
@@ -74,7 +74,7 @@ export interface ProcessesOptions {
  */
 export async function runInProcesses(
     script: string,
-    args: readonly string[],
+    args: string[],
     { call, processes }: ProcessesOptions
 ): Promise<ProcessRun[]> {
     const results: ProcessRun[] = [];
@@ -123,9 +123,9 @@ function processName(
 function runInProcess(
     name: string,
     script: string,
-    args: readonly string[],
+    args: string[],
     number: number
-): Promise<readonly ProcessRun[]> {
+): Promise<ProcessRun[]> {
     return inTemporaryDirectory(async directory => {
         const file = join(directory, 'results.jsonl');
         await runChild({
@@ -144,7 +144,7 @@ function runInProcess(
  * The results that a run recorded, by call, or none if it recorded none,
  * as when its script didn't call `bench()`
  */
-async function readRecorded(file: string): Promise<readonly ProcessRun[]> {
+async function readRecorded(file: string): Promise<ProcessRun[]> {
     let text: string;
     try {
         text = await readFile(file, 'utf8');

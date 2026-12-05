@@ -32,32 +32,32 @@ export interface MeasureOptions {
      * variants' order, so that each takes each position equally often. 31 by
      * default.
      */
-    readonly rounds?: number;
+    rounds?: number;
     /**
      * The rounds before them, which aren't counted, and after which the
      * calls in a round are counted again. 10 by default.
      */
-    readonly warmupRounds?: number;
+    warmupRounds?: number;
     /** The time of one variant's round, in milliseconds. 1 by default. */
-    readonly sampleTime?: number;
+    sampleTime?: number;
     /**
      * Whether to add a copy of each group's first variant, whose ratio to
      * the first shows the run's noise. True by default.
      */
-    readonly aa?: boolean;
+    aa?: boolean;
     /**
      * Whether to count the bytes that calls allocate, on the heap and in
      * array buffers. True by default.
      */
-    readonly heap?: boolean;
+    heap?: boolean;
 }
 
 /** How a run selects and times groups */
 export interface RunOptions extends MeasureOptions {
     /** Selects the groups whose name matches. All of them by default. */
-    readonly filter?: RegExp;
+    filter?: RegExp;
     /** Called with each group's results, as soon as it's measured */
-    readonly onGroup?: (result: GroupResult) => void;
+    onGroup?: (result: GroupResult) => void;
     /**
      * Called with each group before its first timed round, after its
      * calibration and warm-up rounds, with `'timed'`, and after its last
@@ -65,7 +65,7 @@ export interface RunOptions extends MeasureOptions {
      * that the caller does then, such as starting a profiler, takes the time
      * of the rounds that it falls between.
      */
-    readonly onRounds?: (group: Group, rounds: TimedRounds) => void;
+    onRounds?: (group: Group, rounds: TimedRounds) => void;
 }
 
 /** Where a group's timed rounds are: about to start, or done */
@@ -81,12 +81,12 @@ export const DEFAULT_OPTIONS: Required<MeasureOptions> = {
 
 /** What a group's measurement has of each variant before it's compared */
 interface Measured {
-    readonly variant: TimedVariant;
-    readonly samples: Float64Array;
-    readonly positions: Int32Array;
-    readonly summary: Summary;
-    readonly heapBytes: number | null;
-    readonly arrayBufferBytes: number | null;
+    variant: TimedVariant;
+    samples: Float64Array;
+    positions: Int32Array;
+    summary: Summary;
+    heapBytes: number | null;
+    arrayBufferBytes: number | null;
 }
 
 /**
@@ -307,9 +307,9 @@ function timedVariants(
 
 interface Rounds {
     /** Each variant's time per call in each round, in nanoseconds */
-    readonly samples: Float64Array[];
+    samples: Float64Array[];
     /** Each variant's position in each round */
-    readonly positions: Int32Array[];
+    positions: Int32Array[];
 }
 
 /**
@@ -317,8 +317,8 @@ interface Rounds {
  * a rotation, one after another
  */
 async function timeRounds(
-    variants: readonly TimedVariant[],
-    orders: readonly number[][],
+    variants: TimedVariant[],
+    orders: number[][],
     rounds: number
 ): Promise<Rounds> {
     const samples = variants.map(() => new Float64Array(rounds));

@@ -21,7 +21,7 @@ const SAMPLE_MS = '--sample-ms';
  *
  * @throws {TypeError} If an argument isn't `--sample-ms`, or it has no value.
  */
-function sampleTimeOf(args: readonly string[]): number | undefined {
+function sampleTimeOf(args: string[]): number | undefined {
     let value: string | undefined;
     for (let i = 0; i < args.length; i++) {
         const arg = args[i];
@@ -41,8 +41,7 @@ function sampleTimeOf(args: readonly string[]): number | undefined {
 }
 
 /** The arguments after `--` on d8's command line, a global of d8's */
-const args = (globalThis as unknown as { arguments: readonly string[] })
-    .arguments;
+const args = (globalThis as unknown as { arguments: string[] }).arguments;
 
 const result = await measureGroups(groups, {
     runtime: new D8Runtime(),

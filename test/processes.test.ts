@@ -27,7 +27,7 @@ const QUICK = { rounds: 6, warmupRounds: 1, sampleTime: 0.01 };
  * A variant whose calls take the next of `times` in each loop of them, so
  * that its rounds differ, and its fastest round from its median
  */
-function changing(runtime: FakeRuntime, name: string, times: readonly number[]): SyncVariant {
+function changing(runtime: FakeRuntime, name: string, times: number[]): SyncVariant {
     let loops = 0;
     let nanoseconds = times[0];
 
@@ -167,12 +167,7 @@ describe('withProcesses', () => {
  * A variant's ratios across processes, with intervals around them, of
  * `spread` either way, but for the reference's, and their median and range
  */
-function across(
-    name: string,
-    role: Role,
-    ratios: readonly number[],
-    spread = 0.01
-): VariantAcrossProcesses {
+function across(name: string, role: Role, ratios: number[], spread = 0.01): VariantAcrossProcesses {
     const sorted = ratios.toSorted((a, b) => a - b);
 
     return {
@@ -193,9 +188,9 @@ function across(
  * their numbers from 1
  */
 function processesOf(
-    variants: readonly VariantAcrossProcesses[],
+    variants: VariantAcrossProcesses[],
     lead: Lead = 'median',
-    others: readonly number[] = []
+    others: number[] = []
 ): Processes {
     const run: ProcessRun = {
         date: '2026-11-26T00:00:00.000Z',

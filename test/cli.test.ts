@@ -287,7 +287,7 @@ describe('bench', () => {
 /** The lines that a script prints, with the arguments, from the repository's directory */
 async function runScript(
     script: string,
-    args: readonly string[],
+    args: string[],
     env: NodeJS.ProcessEnv = {}
 ): Promise<string[]> {
     const { code, lines, stderr } = await runScriptWithCode(script, args, [], env);
@@ -303,8 +303,8 @@ async function runScript(
  */
 async function runScriptWithCode(
     script: string,
-    args: readonly string[],
-    flags: readonly string[] = [],
+    args: string[],
+    flags: string[] = [],
     env: NodeJS.ProcessEnv = {}
 ): Promise<{ code: number; lines: string[]; stderr: string }> {
     // Run as the package's scripts run the tests, whose flags the traced run has too
@@ -343,7 +343,7 @@ async function runScriptWithCode(
  * before. In Node 26 on an Apple M2 Pro, two copies of benk that differed
  * only in comments printed it in 8 and 34 of 50 runs.
  */
-async function runAfter(args: readonly string[]): Promise<{ stdout: string; stderr: string }> {
+async function runAfter(args: string[]): Promise<{ stdout: string; stderr: string }> {
     return promisify(execFile)(
         process.execPath,
         [
@@ -489,7 +489,7 @@ const PROCESSES = join('test', 'fixtures', 'processes.ts');
  * those of a run that a run started, as `spawns` does
  */
 async function runProcesses(
-    args: readonly string[],
+    args: string[],
     env: NodeJS.ProcessEnv = {}
 ): Promise<{
     code: number;
@@ -524,7 +524,7 @@ async function runProcesses(
 }
 
 /** The words of a table's row, which `heading` starts, by the variant's name */
-function rowOf(lines: readonly string[], heading: string, name: string): string[] {
+function rowOf(lines: string[], heading: string, name: string): string[] {
     const at = lines.indexOf(heading);
     expect(at, lines.join('\n')).not.toBe(-1);
 
@@ -744,7 +744,7 @@ function escaped(path: string): string {
  * detail: its name and position, before the size of its bytecode, which
  * differs between versions of V8, or a note
  */
-function reportedFunctions(lines: readonly string[], heading: number): string[] {
+function reportedFunctions(lines: string[], heading: number): string[] {
     const functions = lines.slice(heading + 3);
 
     return functions

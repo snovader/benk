@@ -30,7 +30,7 @@ export type * from './core/types.ts';
 
 /** Where a run's variants are timed, which the core has no default for */
 export interface RuntimeOption {
-    readonly runtime: Runtime;
+    runtime: Runtime;
 }
 
 /**

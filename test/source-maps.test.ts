@@ -16,7 +16,7 @@ import type { SourcePosition } from '#source/node/v8-trace';
 import { BENCH_URL, BUNDLE_URL, BUNDLED, REPOSITORY } from './v8-fixtures.ts';
 
 /** A mapping: its column, and its source's index, line and column, from 0 */
-type Segment = readonly [number, number, number, number];
+type Segment = [number, number, number, number];
 
 const BASE64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
 
@@ -34,7 +34,7 @@ function vlq(value: number): string {
 }
 
 /** The `mappings` of a source map of each line's segments, sorted by column */
-function encodeMappings(lines: ReadonlyArray<readonly Segment[]>): string {
+function encodeMappings(lines: Segment[][]): string {
     const previous = [0, 0, 0];
     const encoded: string[] = [];
 
@@ -56,17 +56,13 @@ function encodeMappings(lines: ReadonlyArray<readonly Segment[]>): string {
 }
 
 /** A source map of version 3 */
-function sourceMap(
-    sources: unknown[],
-    lines: ReadonlyArray<readonly Segment[]>,
-    more = {}
-): object {
+function sourceMap(sources: unknown[], lines: Segment[][], more = {}): object {
     return { version: 3, sources, names: [], mappings: encodeMappings(lines), ...more };
 }
 
 /** `function sum(values) {}`, with mappings of `sum` and `(` to line 3 of the source */
 const CODE = 'function sum(values) {}';
-const LINE: readonly Segment[] = [
+const LINE: Segment[] = [
     [9, 0, 2, 16],
     [12, 0, 2, 19]
 ];

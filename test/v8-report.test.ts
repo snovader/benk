@@ -42,7 +42,7 @@ const BENK_SOURCE = `${pathToFileURL(join(REPOSITORY, 'source')).href}/`;
 const FORMAT = { script: join(REPOSITORY, BENCH), directory: REPOSITORY };
 
 /** The lines of a function of a report, from its first line to the next function's */
-function linesOf(lines: readonly string[], first: string): string[] {
+function linesOf(lines: string[], first: string): string[] {
     const from = lines.indexOf(first);
     expect(from, `Expected the report to have "${first}"`).not.toBe(-1);
 
@@ -511,7 +511,7 @@ describe('reportFunctions', () => {
     it.prop([runs])(
         'counts each compilation, deoptimization and decision of inlining once',
         run => {
-            const total = (counted: ReadonlyArray<{ count: number }>): number =>
+            const total = (counted: Array<{ count: number }>): number =>
                 counted.reduce((sum, { count }) => sum + count, 0);
 
             for (const fn of report(run)) {

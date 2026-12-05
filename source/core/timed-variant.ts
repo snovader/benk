@@ -15,15 +15,15 @@ const CALIBRATION_CALLS = 1 << 20;
 const LEAST_TIME = 1e-3;
 
 interface SyncLoop {
-    readonly async: false;
-    readonly variant: SyncVariant;
-    readonly timer: Timer;
+    async: false;
+    variant: SyncVariant;
+    timer: Timer;
 }
 
 interface AsyncLoop {
-    readonly async: true;
-    readonly variant: AsyncVariant;
-    readonly timer: AsyncTimer;
+    async: true;
+    variant: AsyncVariant;
+    timer: AsyncTimer;
 }
 
 /**
@@ -37,9 +37,9 @@ interface Meter<T> {
 /** Where a variant stands in its group */
 export interface Placement {
     /** The name in the results, which an A/A copy's differs from its variant's */
-    readonly name: string;
-    readonly role: Role;
-    readonly group: string;
+    name: string;
+    role: Role;
+    group: string;
 }
 
 /**

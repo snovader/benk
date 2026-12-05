@@ -38,7 +38,7 @@ export type * from './core/types.ts';
 
 /** Where a run's variants are timed: in Node's runtime by default */
 export interface RuntimeOption {
-    readonly runtime?: Runtime;
+    runtime?: Runtime;
 }
 
 /**

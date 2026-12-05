@@ -94,9 +94,9 @@ function estimateResolution(timer: Timer): number | null {
 }
 
 interface Reading {
-    readonly calls: number;
+    calls: number;
     /** The loop's time in milliseconds */
-    readonly elapsed: number;
+    elapsed: number;
 }
 
 /**

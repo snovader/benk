@@ -25,8 +25,7 @@ function allocating(argument: string): SyncVariant {
     };
 }
 
-const args = (globalThis as unknown as { arguments: readonly string[] })
-    .arguments;
+const args = (globalThis as unknown as { arguments: string[] }).arguments;
 
 const result = await measureGroups(
     [{ name: 'buffers', variants: args.map(allocating), aa: false }],

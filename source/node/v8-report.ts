@@ -30,41 +30,41 @@ import type {
 
 /** A function, as the report names it */
 export interface ReportedFunction {
-    readonly function: FunctionAddress;
+    function: FunctionAddress;
     /** Its name, or '' */
-    readonly name: string;
+    name: string;
     /** Whether it's a script's top level, rather than a function in it */
-    readonly topLevel: boolean;
+    topLevel: boolean;
     /**
      * Where it starts, in the source that its script's source map names, or
      * undefined if the code log hasn't the function
      */
-    readonly position: SourcePosition | undefined;
+    position: SourcePosition | undefined;
     /** The size of its bytecode, if the code log or the traces have it */
-    readonly bytecodeSize: number | undefined;
+    bytecodeSize: number | undefined;
 }
 
 /** Something that happened, and how many times */
 export interface Counted<T> {
-    readonly value: T;
-    readonly count: number;
+    value: T;
+    count: number;
 }
 
 /** A tier that a function was compiled to */
 export interface Tier {
     /** V8's name of the tier, such as `MAGLEV` or `TURBOFAN_JS` */
-    readonly tier: string;
+    tier: string;
     /** Whether it compiled a running loop, for on-stack replacement */
-    readonly osr: boolean;
+    osr: boolean;
 }
 
 /** Turbofan's decision whether to inline a function into another */
 export interface InliningDecision {
     /** The other function: the one called, or the one compiled */
-    readonly other: ReportedFunction;
-    readonly inlined: boolean;
+    other: ReportedFunction;
+    inlined: boolean;
     /** Why it didn't, when V8 said */
-    readonly reason: string | undefined;
+    reason: string | undefined;
 }
 
 /** A deoptimization of a function's optimized code */
@@ -73,15 +73,15 @@ export type DeoptimizationReport = Omit<Deoptimization, 'function' | 'name'>;
 /** What V8 did with a function in the traced run */
 export interface FunctionReport extends ReportedFunction {
     /** The compilations that completed, in the order of each tier's first */
-    readonly tiers: ReadonlyArray<Counted<Tier>>;
-    readonly deoptimizations: ReadonlyArray<Counted<DeoptimizationReport>>;
+    tiers: Array<Counted<Tier>>;
+    deoptimizations: Array<Counted<DeoptimizationReport>>;
     /**
      * Its Turbofan compilations' decisions of the functions that it calls,
      * counted by compilation
      */
-    readonly callees: ReadonlyArray<Counted<InliningDecision>>;
+    callees: Array<Counted<InliningDecision>>;
     /** Other functions' Turbofan compilations' decisions of this one */
-    readonly callers: ReadonlyArray<Counted<InliningDecision>>;
+    callers: Array<Counted<InliningDecision>>;
 }
 
 /** Which functions the report lists, and where it places them */
@@ -90,40 +90,40 @@ export interface ReportOptions {
      * The URL of the directory of benk's own modules, which ends in `/`,
      * whose functions the report leaves out
      */
-    readonly benkDirectory: string;
+    benkDirectory: string;
     /**
      * Selects the functions that the report lists by their names, as it
      * writes them, or none if it lists all of them
      */
-    readonly filter?: RegExp;
+    filter?: RegExp;
     /**
      * The source maps of the scripts, whose sources the positions are put
      * in, or none if the positions are V8's
      */
-    readonly sourceMaps?: SourceMaps;
+    sourceMaps?: SourceMaps;
 }
 
 /** How the report writes positions */
 export interface FormatOptions {
     /** The path of the script that the report is of */
-    readonly script: string;
+    script: string;
     /** The directory that the report's paths are relative to */
-    readonly directory: string;
+    directory: string;
     /** The filter that selected the functions, which the heading names */
-    readonly filter?: RegExp;
+    filter?: RegExp;
     /**
      * The source maps that placed the positions. The heading names each
      * script of a position whose source map couldn't be read.
      */
-    readonly sourceMaps?: SourceMaps;
+    sourceMaps?: SourceMaps;
     /**
      * The engine of the traced run, which the heading names, as `d8
      * 15.8.62.9`, or none for a run in the Node that reports it
      */
-    readonly engine?: string;
+    engine?: string;
 }
 
-const TIER_NAMES: Readonly<Record<string, string>> = {
+const TIER_NAMES: Record<string, string> = {
     MAGLEV: 'Maglev',
     TURBOFAN_JS: 'Turbofan'
 };
@@ -142,7 +142,7 @@ const TIER_NAMES: Readonly<Record<string, string>> = {
  */
 export function reportFunctions(
     trace: V8Trace,
-    logged: ReadonlyMap<FunctionAddress, LoggedFunction>,
+    logged: Map<FunctionAddress, LoggedFunction>,
     { benkDirectory, filter, sourceMaps }: ReportOptions
 ): FunctionReport[] {
     const isScript = (url: string): boolean => isScriptUrl(url, benkDirectory);
@@ -160,7 +160,7 @@ export function reportFunctions(
  */
 export function collectFunctions(
     trace: V8Trace,
-    logged: ReadonlyMap<FunctionAddress, LoggedFunction>,
+    logged: Map<FunctionAddress, LoggedFunction>,
     sourceMaps?: SourceMaps
 ): FunctionReport[] {
     const original = originalOf(sourceMaps);
@@ -200,7 +200,7 @@ export function originalOf(
  */
 export function tracedScripts(
     trace: V8Trace,
-    logged: ReadonlyMap<FunctionAddress, LoggedFunction>
+    logged: Map<FunctionAddress, LoggedFunction>
 ): Set<string> {
     const scripts = new Set<string>();
     const add = (traced: Pick<Compilation, 'function'>): void => {
@@ -234,7 +234,7 @@ export function tracedScripts(
  * positions are its own.
  */
 export function formatV8Report(
-    reports: readonly FunctionReport[],
+    reports: FunctionReport[],
     { script, directory, filter, sourceMaps, engine }: FormatOptions
 ): string[] {
     const where = engine == null ? '' : ` in ${engine}`;
@@ -269,7 +269,7 @@ export function formatV8Report(
  * Turbofan inlined into them, and the deoptimizations of both
  */
 export function formatVariants(
-    groups: readonly GroupResult[],
+    groups: GroupResult[],
     { directory, isScript }: VariantFormat
 ): string[] {
     return [
@@ -287,13 +287,13 @@ export function formatVariants(
 /** How the lines of each variant write its functions */
 export interface VariantFormat {
     /** The directory that the paths are relative to */
-    readonly directory: string;
+    directory: string;
     /**
      * Whether a script is the benchmark's, of whose functions the lines
      * write Turbofan's decisions. Node's, such as those of
      * `performance.now()`, which each timer loop calls, are left out.
      */
-    readonly isScript: (url: string) => boolean;
+    isScript: (url: string) => boolean;
 }
 
 function formatVariant(
@@ -354,7 +354,7 @@ function formatSize(bytecodeSize: number | null | undefined): string {
 }
 
 /** The tiers that V8 compiled a function to, or nothing if none */
-function formatTiers(tiers: ReadonlyArray<V8Counted<V8Tier>>): string[] {
+function formatTiers(tiers: Array<V8Counted<V8Tier>>): string[] {
     return tiers.length === 0
         ? []
         : [
@@ -453,7 +453,7 @@ function formatFailure(failure: V8Failure, directory: string): string {
  * couldn't be read, which says why, and that its positions are its own
  */
 function unmappedNotes(
-    reports: readonly FunctionReport[],
+    reports: FunctionReport[],
     sourceMaps: SourceMaps | undefined,
     directory: string
 ): string[] {
@@ -471,7 +471,7 @@ function unmappedNotes(
 }
 
 /** The scripts of the positions that the report writes */
-function placedScripts(reports: readonly FunctionReport[]): Set<string> {
+function placedScripts(reports: FunctionReport[]): Set<string> {
     const scripts = new Set<string>();
     const add = (position: SourcePosition | undefined): void => {
         if (position != null) {
@@ -528,7 +528,7 @@ function formatFunction(report: FunctionReport, directory: string): string[] {
  * report names alike, as benk's timer loops, are counted together
  */
 function countedLines(
-    details: ReadonlyArray<{ text: string; count: number }>
+    details: Array<{ text: string; count: number }>
 ): string[] {
     const counts = new Map<string, number>();
     for (const { text, count } of details) {
@@ -588,8 +588,8 @@ function formatDeoptimization(
 
 /** A function as the report names it: by its report, or by the results */
 type Named = Pick<ReportedFunction, 'name' | 'topLevel'> & {
-    readonly position?: SourcePosition | null;
-    readonly bytecodeSize?: number | null;
+    position?: SourcePosition | null;
+    bytecodeSize?: number | null;
 };
 
 /** A function's name, and its position if the code log has it */
@@ -705,7 +705,7 @@ function isReported(
 }
 
 /** The report of a function whose position the code log has */
-type PlacedReport = FunctionReport & { readonly position: SourcePosition };
+type PlacedReport = FunctionReport & { position: SourcePosition };
 
 /** Orders the script's functions first, then others, each by position */
 function comparePlaces(
@@ -723,14 +723,14 @@ function comparePlaces(
 
 /** The functions that the traces name, by address, as the report collects them */
 class FunctionTable {
-    readonly #logged: ReadonlyMap<FunctionAddress, LoggedFunction>;
-    readonly #tracedSizes: ReadonlyMap<FunctionAddress, number>;
+    readonly #logged: Map<FunctionAddress, LoggedFunction>;
+    readonly #tracedSizes: Map<FunctionAddress, number>;
     readonly #original: (position: SourcePosition) => SourcePosition;
     readonly #functions = new Map<FunctionAddress, FunctionBuilder>();
 
     constructor(
-        logged: ReadonlyMap<FunctionAddress, LoggedFunction>,
-        tracedSizes: ReadonlyMap<FunctionAddress, number>,
+        logged: Map<FunctionAddress, LoggedFunction>,
+        tracedSizes: Map<FunctionAddress, number>,
         original: (position: SourcePosition) => SourcePosition
     ) {
         this.#logged = logged;

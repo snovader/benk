@@ -24,7 +24,7 @@ const OBJECT_GROUP = 'benk';
  * `recordSourceMaps()` does, after the run's measurement.
  */
 export async function functionPositions(
-    functions: ReadonlyArray<() => unknown>
+    functions: Array<() => unknown>
 ): Promise<Array<SourcePosition | null>> {
     if (!process.features.inspector || functions.length === 0) {
         return functions.map(() => null);
@@ -64,9 +64,9 @@ export async function functionPositions(
 /** Reads positions of functions through an inspector's session */
 class PositionReader {
     readonly #session: Session;
-    readonly #urls: ReadonlyMap<string, string>;
+    readonly #urls: Map<string, string>;
 
-    constructor(session: Session, urls: ReadonlyMap<string, string>) {
+    constructor(session: Session, urls: Map<string, string>) {
         this.#session = session;
         this.#urls = urls;
     }
@@ -130,7 +130,7 @@ class PositionReader {
 
     async #properties(
         objectId: string | undefined
-    ): Promise<ReadonlyArray<{ name: string; value?: { objectId?: string } }>> {
+    ): Promise<Array<{ name: string; value?: { objectId?: string } }>> {
         if (objectId == null) {
             return [];
         }

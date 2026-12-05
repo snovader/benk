@@ -42,9 +42,9 @@ const DEFAULT_D8 = 'd8';
 /** Options of the script's that `parseOptions()` reads, by their names */
 interface OptionNames {
     /** Options without a value, which `--no-` negates */
-    readonly flags: ReadonlySet<string>;
+    flags: Set<string>;
     /** Options with a value, after `=` or in the next argument */
-    readonly values: ReadonlySet<string>;
+    values: Set<string>;
 }
 
 /** The options that benk-d8 carries out, which d8 gets none of */
@@ -105,7 +105,7 @@ type D8Stdout = 'inherit' | 'stderr' | 'drop';
  * run fails, or writes no traces, as `runTracedInD8()` and
  * `reportTracedRun()` describe.
  */
-export async function runD8Command(args: readonly string[]): Promise<number> {
+export async function runD8Command(args: string[]): Promise<number> {
     const command = readCommand(args);
     const options = parseOptions(command.args);
     const { json, processes, v8Report, v8Filter, v8Check, v8MaxBytecode } =
@@ -190,7 +190,7 @@ async function withBuildPaths(
  * @throws {TypeError} If it names no script, has another argument than
  * `--` after it, or `--d8` without a path after `=`.
  */
-function readCommand(args: readonly string[]): D8Run {
+function readCommand(args: string[]): D8Run {
     let d8 = DEFAULT_D8;
     const flags: string[] = [];
 
@@ -222,7 +222,7 @@ function readCommand(args: readonly string[]): D8Run {
  * @throws {TypeError} If another argument follows the script, which d8
  * would take for another script or flag of its own.
  */
-function scriptOptions(args: readonly string[], script: number): string[] {
+function scriptOptions(args: string[], script: number): string[] {
     const next = args.at(script + 1);
     if (next != null && next !== '--') {
         throw new TypeError(
@@ -240,7 +240,7 @@ function scriptOptions(args: readonly string[], script: number): string[] {
  * doesn't start with `--`.
  */
 function withoutOptions(
-    args: readonly string[],
+    args: string[],
     { flags, values }: OptionNames
 ): string[] {
     const kept: string[] = [];
@@ -266,11 +266,11 @@ function withoutOptions(
 /** How `runInD8Processes()` runs the script, and where its output goes */
 interface D8ProcessesOptions {
     /** The runs of d8 in all, more than 1 */
-    readonly processes: number;
+    processes: number;
     /** The script's `--json`, which benk-d8 writes, or none */
-    readonly json: string | undefined;
+    json: string | undefined;
     /** Prints a line where the tables go: to stdout, or to stderr */
-    readonly print: (line: string) => void;
+    print: (line: string) => void;
 }
 
 /**
@@ -366,8 +366,8 @@ async function runInD8Processes(
  */
 function acrossD8Processes(
     first: RunResult,
-    others: readonly RunResult[]
-): RunResult & { readonly processes: Processes } {
+    others: RunResult[]
+): RunResult & { processes: Processes } {
     const result = withProcesses(
         first,
         others.map(({ date, runtime, groups }) => ({ date, runtime, groups }))

@@ -45,7 +45,7 @@ const NEXT_SOURCE = `inputs => {
  *
  * @throws {RangeError} If there are no inputs.
  */
-export function inTurn<T>(inputs: readonly T[]): () => T {
+export function inTurn<T>(inputs: T[]): () => T {
     if (inputs.length === 0) {
         throw new RangeError('Expected at least one input to take in turn');
     }
