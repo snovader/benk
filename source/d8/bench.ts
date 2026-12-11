@@ -59,13 +59,13 @@ declare function readbuffer(path: string): ArrayBuffer;
 declare function writeFile(path: string, data: string | ArrayBuffer): void;
 
 /**
- * Runs a benchmark script in d8, as `benk`'s `bench()` does in Node: reads
- * its options from the script's arguments, prints a description of the run,
- * measures each group whose name matches the filter and prints its table,
- * and then writes the results as JSON, if the options ask for it. Last, it
- * calls the `after` option, with the `print` that printed the tables, but
- * not in a run of benk-d8's `--processes` after the first, whose output
- * benk-d8 drops.
+ * Runs a benchmark script in d8, as `@snovader/benk`'s `bench()` does in
+ * Node: reads its options from the script's arguments, prints a description
+ * of the run, measures each group whose name matches the filter and prints
+ * its table, and then writes the results as JSON, if the options ask for it.
+ * Last, it calls the `after` option, with the `print` that printed the
+ * tables, but not in a run of benk-d8's `--processes` after the first, whose
+ * output benk-d8 drops.
  *
  * What d8 can't do as Node does:
  *
@@ -107,7 +107,7 @@ export async function bench(
 }
 
 /**
- * Compares two builds of the code that a script times, as `benk`'s
+ * Compares two builds of the code that a script times, as `@snovader/benk`'s
  * `compareBuilds()` does in Node, with the options that d8 can carry out.
  * d8 resolves an import from the module that imports it, which is benk's,
  * so `--base` and `--head` are absolute paths, unless benk-d8 runs the

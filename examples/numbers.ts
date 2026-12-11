@@ -5,7 +5,7 @@
 // types of benk's source with oxc, which detaches no ArrayBuffer, where
 // Node's own stripping would, in Node 26, slow the typed arrays' sum, as
 // the README describes.
-import { bench, type SyncVariant } from 'benk';
+import { bench, type SyncVariant } from '@snovader/benk';
 
 const SIZE = 1000;
 

@@ -19,7 +19,7 @@ const file = join(directory, 'bench.mjs');
 // is outside the repository
 const bundle = await rolldown({
     input: join(import.meta.dirname, 'bench.ts'),
-    external: [/^benk(?:\/|$)/],
+    external: [/^@snovader\/benk(?:\/|$)/],
     platform: 'node'
 });
 try {
@@ -27,7 +27,7 @@ try {
         file,
         format: 'esm',
         sourcemap: true,
-        paths: { benk: import.meta.resolve('benk') }
+        paths: { '@snovader/benk': import.meta.resolve('@snovader/benk') }
     });
 } finally {
     await bundle.close();

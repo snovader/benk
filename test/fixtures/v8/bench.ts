@@ -2,7 +2,7 @@
 // `capture.ts` writes. Its variants reach Maglev and Turbofan, inline and
 // don't, and deoptimize, so that the traces have each kind of line that the
 // parsers read.
-import { bench } from 'benk';
+import { bench } from '@snovader/benk';
 
 const SIZE = 1000;
 

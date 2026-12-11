@@ -10,7 +10,7 @@ import {
     type GroupResult,
     type SharedChange,
     type VariantResult
-} from 'benk';
+} from '@snovader/benk';
 
 function variant(
     name: string,

@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { GCProfiler } from 'node:v8';
 import { runInNewContext } from 'node:vm';
 import { describe, expect, it } from 'hypotes';
-import { bench, measureGroup, NodeRuntime } from 'benk';
+import { bench, measureGroup, NodeRuntime } from '@snovader/benk';
 import { expectPresent } from './expectations.ts';
 
 const QUICK = { sampleTime: 0.2, warmupRounds: 2, rounds: 6 };
@@ -21,7 +21,9 @@ async function fullCollectionsDuring(call: () => void | Promise<void>): Promise<
 
 /** What the runtime records of benk's own loading: its source, or its bundle */
 const LOADED = [
-    ...(import.meta.resolve('benk').endsWith('.ts') ? ['benk from TypeScript source'] : []),
+    ...(import.meta.resolve('@snovader/benk').endsWith('.ts')
+        ? ['benk from TypeScript source']
+        : []),
     // Node's test runner runs this file as the entry script of a process
     'entry script from TypeScript source'
 ];
@@ -137,7 +139,7 @@ describe('NodeRuntime', () => {
         const script = `
             import assert from 'node:assert/strict';
             import { runInNewContext } from 'node:vm';
-            import { NodeRuntime } from 'benk';
+            import { NodeRuntime } from '@snovader/benk';
 
             const { heap } = new NodeRuntime();
             const stop = heap.start();

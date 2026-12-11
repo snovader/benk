@@ -3,7 +3,7 @@
 // with `node --no-strip-types --import @snovader/node-hooks/register
 // benchmarks/inputs-in-turn.ts`, and `--sample-ms 10` for rounds in which
 // Turbofan compiles the timer loops.
-import { bench, inTurn, type Variant } from 'benk';
+import { bench, inTurn, type Variant } from '@snovader/benk';
 
 /** The numbers of each array that a call sums */
 const SIZE = 1000;

@@ -23,7 +23,7 @@ import {
     type RunResult,
     type Variant,
     type VariantAcrossProcesses
-} from 'benk';
+} from '@snovader/benk';
 import { firstBuildIn, withBuilds } from '#source/core/builds';
 import { formatBuilds } from '#source/core/report';
 import { expectClose, expectPresent } from './expectations.ts';

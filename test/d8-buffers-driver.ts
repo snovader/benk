@@ -4,8 +4,8 @@
 // is a variant, as `<length>x<objects>`: each call allocates a `Uint8Array`
 // of the length, and as many small objects, which start scavenges during
 // samples of many calls.
-import { measureGroups, type SyncVariant } from 'benk/core';
-import { D8Runtime } from 'benk/d8';
+import { measureGroups, type SyncVariant } from '@snovader/benk/core';
+import { D8Runtime } from '@snovader/benk/d8';
 
 let buffer: Uint8Array | undefined;
 let object: object | undefined;

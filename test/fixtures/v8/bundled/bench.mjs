@@ -1,4 +1,4 @@
-import { bench } from "benk";
+import { bench } from "@snovader/benk";
 // test/fixtures/v8/bundled/sum.ts
 /** The sum of the values, which Turbofan inlines into a timer loop */
 function sum(values) {

@@ -5,8 +5,8 @@
 // and `d8 /tmp/small-integers.mjs`, with `-- --sample-ms 10` or
 // `-- --sample-ms=10` for rounds in which Turbofan compiles the timer loops.
 // It takes no other argument.
-import { describeRun, formatGroup, measureGroups } from 'benk/core';
-import { D8Runtime } from 'benk/d8';
+import { describeRun, formatGroup, measureGroups } from '@snovader/benk/core';
+import { D8Runtime } from '@snovader/benk/d8';
 import { groups } from './groups.ts';
 
 /** The one option that this script reads, as `bench()` reads it in Node */
@@ -15,9 +15,9 @@ const SAMPLE_MS = '--sample-ms';
 /**
  * Reads the time of one variant's round from d8's arguments, as
  * `--sample-ms <ms>` or `--sample-ms=<ms>`, the forms that `node.ts` takes.
- * `benk/d8` has no `bench()` to read a command line, so an argument that
- * this doesn't read would otherwise leave a run at its defaults, unnoticed.
- * `measureGroups()` checks that the time is a positive number.
+ * `@snovader/benk/d8` has no `bench()` to read a command line, so an argument
+ * that this doesn't read would otherwise leave a run at its defaults,
+ * unnoticed. `measureGroups()` checks that the time is a positive number.
  *
  * @throws {TypeError} If an argument isn't `--sample-ms`, or it has no value.
  */

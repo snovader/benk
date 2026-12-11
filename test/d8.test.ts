@@ -1,12 +1,11 @@
-// d8's entry point, `benk/d8`: its runtime, which times variants in d8, the
-// V8 shell, and its `bench()`. The runtime's timer loops run in Node too,
-// and so does `bench()` with the arguments, runtime and output that a test
-// passes it, where the first tests run them. The runtime's description, its
-// count of array buffers, and `bench()`'s defaults, read d8's globals, so
+// d8's entry point, `@snovader/benk/d8`: its runtime, which times variants in
+// d8, the V8 shell, and its `bench()`. The runtime's timer loops run in Node
+// too, and so does `bench()` with the arguments, runtime and output that a
+// test passes it, where the first tests run them. The runtime's description,
+// its count of array buffers, and `bench()`'s defaults, read d8's globals, so
 // the others bundle `d8-driver.ts` or `d8-buffers-driver.ts` and run it in
 // d8. They need `d8` on the PATH, as `brew install v8` puts it, and are
-// skipped without it, as in CI. Times vary, so they check only what
-// doesn't.
+// skipped without it, as in CI. Times vary, so they check only what doesn't.
 import { spawnSync } from 'node:child_process';
 import {
     existsSync,
@@ -22,8 +21,8 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect } from 'hypotes';
 import { fc, it } from 'hypotes/fast-check';
 import { build } from 'rolldown';
-import { measureGroup, parseOptions, type Group, type RunResult } from 'benk/core';
-import { bench, compareBuilds, D8Runtime } from 'benk/d8';
+import { measureGroup, parseOptions, type Group, type RunResult } from '@snovader/benk/core';
+import { bench, compareBuilds, D8Runtime } from '@snovader/benk/d8';
 import { expectPresent } from './expectations.ts';
 import { FakeRuntime } from './fake-runtime.ts';
 
@@ -88,8 +87,8 @@ async function bundleDriver(name: Driver): Promise<string> {
         platform: 'neutral',
         resolve: {
             alias: {
-                'benk/core': fileURLToPath(import.meta.resolve('benk/core')),
-                'benk/d8': fileURLToPath(import.meta.resolve('benk/d8'))
+                '@snovader/benk/core': fileURLToPath(import.meta.resolve('@snovader/benk/core')),
+                '@snovader/benk/d8': fileURLToPath(import.meta.resolve('@snovader/benk/d8'))
             }
         },
         write: false,

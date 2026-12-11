@@ -2,7 +2,13 @@
 // record, and the note of a table whose rounds are too few times it
 import { describe, expect } from 'hypotes';
 import { fc, it } from 'hypotes/fast-check';
-import { formatGroup, formatTime, measureGroup, type GroupResult, type Timer } from 'benk';
+import {
+    formatGroup,
+    formatTime,
+    measureGroup,
+    type GroupResult,
+    type Timer
+} from '@snovader/benk';
 import { expectClose, expectPresent } from './expectations.ts';
 import { FakeRuntime, type FakeRuntimeOptions } from './fake-runtime.ts';
 
