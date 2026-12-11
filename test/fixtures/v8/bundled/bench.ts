@@ -3,7 +3,7 @@
 // call the functions of another module, `sum.ts`, which the bundle has in
 // it, and one deoptimizes, so that the report has positions of each kind in
 // both sources.
-import { bench } from 'benk';
+import { bench } from '@snovader/benk';
 import { mean, sum } from './sum.ts';
 
 const SIZE = 1000;

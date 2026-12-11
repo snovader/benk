@@ -29,8 +29,8 @@ export default defineConfig({
         // by `../`
         'import/no-relative-parent-imports': 'error',
         // An entry point is imported by the name that package.json's
-        // `exports` give it, `benk` or `benk/core`, which names the bundle
-        // when the tests run on it
+        // `exports` give it, `@snovader/benk` or `@snovader/benk/core`, which
+        // names the bundle when the tests run on it
         'eslint/no-restricted-imports': ['error', { patterns: [ENTRY_POINTS] }]
     },
     overrides: [

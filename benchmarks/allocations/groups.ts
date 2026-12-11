@@ -5,7 +5,7 @@
 // contents it keeps outside, and calls that allocate a typed array and less
 // or more on the heap than V8's young generation holds. Each call is a group
 // of its own, so that each group's lead is chosen from that call alone.
-import type { Group } from 'benk/core';
+import type { Group } from '@snovader/benk/core';
 
 let next = 0;
 

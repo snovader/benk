@@ -18,5 +18,5 @@ export default defineConfig({
     ],
     // The package imports itself by the name that it exports, after other
     // packages and before its private paths
-    sortImports: { ...oxfmt.sortImports, internalPattern: ['benk'] }
+    sortImports: { ...oxfmt.sortImports, internalPattern: ['@snovader/benk'] }
 });

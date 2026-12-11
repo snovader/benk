@@ -5,7 +5,7 @@
 // `yarn rolldown benchmarks/allocations/d8.ts --file /tmp/allocations.mjs`
 // and `d8 --expose-statistics --expose-gc --allow-natives-syntax
 // /tmp/allocations.mjs`, with benk's options after `--`.
-import { bench } from 'benk/d8';
+import { bench } from '@snovader/benk/d8';
 import { groups } from './groups.ts';
 
 await bench(groups);

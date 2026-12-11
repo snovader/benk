@@ -1,6 +1,6 @@
 // Functions that a benchmark script compiles from a source of its own, for
 // the hosts that compile strings, as Node and d8 do. The core compiles
-// none, so this is apart from it, and `benk/core` doesn't export it.
+// none, so this is apart from it, and `@snovader/benk/core` doesn't export it.
 
 type Callable = (...args: never[]) => unknown;
 

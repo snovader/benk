@@ -3,11 +3,11 @@ import { defineConfig } from 'rolldown';
 
 /**
  * Bundles the package's entry points into `dist/`, as they're published:
- * `benk`'s, `benk/core`'s and `benk/d8`'s, and the command `benk-d8`'s, with
- * what they share in chunks of their own. The package has no dependencies,
- * so `benk`'s and `benk-d8`'s bundles import only Node's modules, and the
- * others none. tsc writes the declarations beside them, with
- * `tsconfig.dist.json`.
+ * `@snovader/benk`'s, `@snovader/benk/core`'s and `@snovader/benk/d8`'s, and
+ * the command `benk-d8`'s, with what they share in chunks of their own. The
+ * package has no dependencies, so `@snovader/benk`'s and `benk-d8`'s bundles
+ * import only Node's modules, and the others none. tsc writes the
+ * declarations beside them, with `tsconfig.dist.json`.
  */
 export default defineConfig({
     input: {

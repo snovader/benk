@@ -15,19 +15,19 @@ import { promisify } from 'node:util';
 import { describe, expect } from 'hypotes';
 import { fc, it } from 'hypotes/fast-check';
 import { build } from 'rolldown';
-import { parseOptions, type RunResult } from 'benk';
+import { parseOptions, type RunResult } from '@snovader/benk';
 import { TRACE_FLAGS } from '#source/node/traced-run';
 import { expectClose, expectPresent } from './expectations.ts';
 import { BENCH, D8_BUNDLE, D8_VERSION, REPOSITORY } from './v8-fixtures.ts';
 
 /**
- * benk-d8's entry point, beside `benk`'s, as the tests run the package: its
- * source, or its bundle
+ * benk-d8's entry point, beside `@snovader/benk`'s, as the tests run the
+ * package: its source, or its bundle
  */
 const BENK_D8 = fileURLToPath(
     new URL(
-        import.meta.resolve('benk').endsWith('.ts') ? 'benk-d8.ts' : 'benk-d8.js',
-        import.meta.resolve('benk')
+        import.meta.resolve('@snovader/benk').endsWith('.ts') ? 'benk-d8.ts' : 'benk-d8.js',
+        import.meta.resolve('@snovader/benk')
     )
 );
 
@@ -507,7 +507,7 @@ const version = d8Version();
 const BUFFER_FLAGS = ['--allow-natives-syntax', '--expose-gc', '--expose-statistics'];
 
 /** A script that fills a `Float64Array` of 1,000 numbers in each call */
-const BUFFERS_SCRIPT = `import { bench } from 'benk/d8';
+const BUFFERS_SCRIPT = `import { bench } from '@snovader/benk/d8';
 
 function fillNumbers() {
     return new Float64Array(1000).fill(1);
@@ -516,7 +516,7 @@ function fillNumbers() {
 await bench([{ name: 'buffers', variants: [{ name: 'fill', run: fillNumbers }] }]);
 `;
 
-const COMPARE_SCRIPT = `import { compareBuilds } from 'benk/d8';
+const COMPARE_SCRIPT = `import { compareBuilds } from '@snovader/benk/d8';
 
 const values = new Float64Array(1000).fill(1);
 
@@ -536,7 +536,7 @@ const SUM_BUILD = `export function sum(values) {
 `;
 
 /**
- * Writes the script to the directory, bundled with `benk/d8` as this
+ * Writes the script to the directory, bundled with `@snovader/benk/d8` as this
  * process resolves it, from its source or from its bundle, as d8 runs a
  * script of one module, and returns the bundle's path
  */
@@ -550,7 +550,7 @@ async function writeScript(directory: string, name: string, code: string): Promi
         output: { file: script },
         platform: 'neutral',
         resolve: {
-            alias: { 'benk/d8': fileURLToPath(import.meta.resolve('benk/d8')) }
+            alias: { '@snovader/benk/d8': fileURLToPath(import.meta.resolve('@snovader/benk/d8')) }
         },
         logLevel: 'silent'
     });
@@ -703,7 +703,7 @@ describe.runIf(version)('benk-d8 in d8', () => {
                     directory,
                     'orders',
                     `
-                    import { compareBuilds } from 'benk/d8';
+                    import { compareBuilds } from '@snovader/benk/d8';
                     const made = [];
                     const orderFile = ${JSON.stringify(join(directory, 'order'))};
                     await compareBuilds(build => {
@@ -776,7 +776,7 @@ describe.runIf(version)('benk-d8 in d8', () => {
                 directory,
                 'after',
                 `
-                import { bench } from 'benk/d8';
+                import { bench } from '@snovader/benk/d8';
                 const count = ${JSON.stringify(count)};
                 await bench([{ name: 'calls', variants: [{ name: 'one', run: () => 1 }] }], {
                     after() { writeFile(count, String(Number(read(count)) + 1)); }
@@ -806,7 +806,7 @@ describe.runIf(version)('benk-d8 in d8', () => {
                 directory,
                 'after',
                 `
-                import { bench } from 'benk/d8';
+                import { bench } from '@snovader/benk/d8';
                 const count = ${JSON.stringify(count)};
                 await bench([{ name: 'calls', variants: [{ name: 'one', run: () => 1 }] }], {
                     after(print, { processes }) {

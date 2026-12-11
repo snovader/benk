@@ -16,14 +16,15 @@
 // - `fails-traced`: as `replay`, but the traced run prints an error, and
 //   exits with 1.
 // - `measures`: as `replay`, but a run other than the traced one measures a
-//   group with the fake runtime, as `benk/d8`'s `bench()` would, and writes
-//   its results to the file of the script's `--json`. The group's `other`
-//   takes 100 ns a call in the first run, and 10 ns more in each after it,
-//   against `base`'s 50 ns, as the runs recorded in `FAKE_D8_ARGS` count.
+//   group with the fake runtime, as `@snovader/benk/d8`'s `bench()` would,
+//   and writes its results to the file of the script's `--json`. The group's
+//   `other` takes 100 ns a call in the first run, and 10 ns more in each
+//   after it, against `base`'s 50 ns, as the runs recorded in `FAKE_D8_ARGS`
+//   count.
 // - `measures-then-fails`: as `measures`, but each run after the first
 //   prints an error, and exits with 1.
 // - `compares`: a run other than the traced one runs the scripts that `-e`
-//   gives it, and then `benk/d8`'s `compareBuilds()` on the builds of
+//   gives it, and then `@snovader/benk/d8`'s `compareBuilds()` on the builds of
 //   `fixtures/builds/`, with the fake runtime, and with d8's globals that
 //   it prints and writes files with, as d8 would run a script that compares
 //   them.
@@ -31,7 +32,7 @@
 // With `FAKE_D8_ARGS`, it appends its arguments to that file, as a line of
 // JSON for each run.
 import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
-import { formatJson, measureGroups } from 'benk';
+import { formatJson, measureGroups } from '@snovader/benk';
 import { FakeRuntime } from './fake-runtime.ts';
 import type * as Builds from './fixtures/builds/base.ts';
 import { fixture, D8_VERSION } from './v8-fixtures.ts';
@@ -100,8 +101,9 @@ async function measure(): Promise<void> {
 }
 
 /**
- * Runs `compareBuilds()` of `benk/d8` as d8 runs a script that calls it:
- * after the scripts of `-e`, with d8's globals, and the script's options
+ * Runs `compareBuilds()` of `@snovader/benk/d8` as d8 runs a script that
+ * calls it: after the scripts of `-e`, with d8's globals, and the script's
+ * options
  */
 async function compare(): Promise<void> {
     for (const [i, arg] of args.entries()) {
@@ -122,7 +124,7 @@ async function compare(): Promise<void> {
         readbuffer: (path: string) => new Uint8Array(readFileSync(path)).buffer
     });
 
-    const { compareBuilds } = await import('benk/d8');
+    const { compareBuilds } = await import('@snovader/benk/d8');
     const runtime = new FakeRuntime();
     await compareBuilds(
         (build: Build) => [

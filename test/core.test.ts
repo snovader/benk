@@ -4,7 +4,7 @@
 import { registerHooks } from 'node:module';
 import { describe, expect } from 'hypotes';
 import { fc, it } from 'hypotes/fast-check';
-import type { AsyncTimer, Group, Timer, Variant } from 'benk/core';
+import type { AsyncTimer, Group, Timer, Variant } from '@snovader/benk/core';
 import { expectClose, expectPresent } from './expectations.ts';
 import { FakeRuntime } from './fake-runtime.ts';
 
@@ -22,11 +22,12 @@ registerHooks({
     }
 });
 
-const { asyncTimerSource, measureGroup, measureGroups, timerSource } = await import('benk/core');
+const { asyncTimerSource, measureGroup, measureGroups, timerSource } =
+    await import('@snovader/benk/core');
 
 const QUICK = { sampleTime: 0.01, warmupRounds: 1, rounds: 6, heap: false };
 
-describe('benk/core', () => {
+describe('@snovader/benk/core', () => {
     it("loads none of Node's modules", () => {
         expect(nodeModules).toStrictEqual([]);
     });

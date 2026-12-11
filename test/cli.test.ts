@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { describe, expect, it, vi } from 'hypotes';
-import { bench, parseOptions, type Group, type RunResult } from 'benk';
+import { bench, parseOptions, type Group, type RunResult } from '@snovader/benk';
 import { expectClose, expectPresent } from './expectations.ts';
 import { FakeRuntime } from './fake-runtime.ts';
 import { BENCH, BUNDLE, BUNDLED, REPOSITORY } from './v8-fixtures.ts';

@@ -1,6 +1,6 @@
 import { describe, expect } from 'hypotes';
 import { fc, it } from 'hypotes/fast-check';
-import { medianInterval, summarize } from 'benk';
+import { medianInterval, summarize } from '@snovader/benk';
 import {
     changeOf,
     changesOf,

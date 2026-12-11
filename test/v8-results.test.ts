@@ -10,7 +10,7 @@ import {
     type GroupResult,
     type V8VariantDeoptimization,
     type VariantV8
-} from 'benk';
+} from '@snovader/benk';
 import { functionPositions } from '#source/node/function-positions';
 import { readTracedOutput, type TracedGroup } from '#source/node/traced-markers';
 import { checkFunctions } from '#source/node/v8-check';

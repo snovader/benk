@@ -1,11 +1,10 @@
 // A script that `d8.test.ts` bundles and runs in d8: it runs `bench()` of
-// `benk/d8` with the arguments that d8 passes it, on a group of a sync and
-// an async variant, on a group whose variant allocates a typed array of
-// 1 KiB, and on a group whose variant throws, and prints a line of its own
-// after the tables. If `bench()` throws, it
-// prints the error, and the variants' calls until then, as JSON on the last
-// line of stdout.
-import { bench } from 'benk/d8';
+// `@snovader/benk/d8` with the arguments that d8 passes it, on a group of a
+// sync and an async variant, on a group whose variant allocates a typed array
+// of 1 KiB, and on a group whose variant throws, and prints a line of its own
+// after the tables. If `bench()` throws, it prints the error, and the
+// variants' calls until then, as JSON on the last line of stdout.
+import { bench } from '@snovader/benk/d8';
 
 let calls = 0;
 try {

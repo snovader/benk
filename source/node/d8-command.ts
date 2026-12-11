@@ -1,6 +1,6 @@
 // benk-d8, the package's command, which runs a benchmark script in d8, the
 // V8 shell, from Node. It takes d8's command line, and runs the script in d8
-// as d8 would, where `benk/d8`'s `bench()` measures. d8 can't start a
+// as d8 would, where `@snovader/benk/d8`'s `bench()` measures. d8 can't start a
 // process, so that `bench()` can't run the script again for `--processes`
 // or `--v8-report`: benk-d8 does, in d8, and prints the ratios across
 // processes, and V8's report, as Node's `bench()` does. `source/benk-d8.ts`

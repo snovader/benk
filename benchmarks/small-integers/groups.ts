@@ -14,7 +14,7 @@
 //
 // Compare the ratios within each engine: Node's V8 and d8's are different
 // versions, so a time in one against the other compares them too.
-import type { Group } from 'benk/core';
+import type { Group } from '@snovader/benk/core';
 
 /** The integers of a call */
 const COUNT = 1000;

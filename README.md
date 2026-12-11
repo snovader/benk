@@ -44,14 +44,14 @@ V8 shell.
 Install it:
 
 ```sh
-npm install --save-dev benk
+npm install --save-dev @snovader/benk
 ```
 
 A benchmark is a script that passes groups of variants to `bench()`. Write one,
 as `bench.ts`:
 
 ```ts
-import { bench } from 'benk';
+import { bench } from '@snovader/benk';
 
 const numbers = Array.from({ length: 1000 }, (_, i) => Math.sin(i));
 
@@ -208,7 +208,7 @@ own, whose feedback no other function shares. This script, `bench.ts`, sums
 typed arrays of 6 types, each with a copy of `sumOf`:
 
 ```ts
-import { bench, compiledCopy, type Variant } from 'benk';
+import { bench, compiledCopy, type Variant } from '@snovader/benk';
 
 const TYPES = [
     Int8Array,
@@ -290,7 +290,7 @@ way. It's for a call whose text differs between variants, such as by the name of
 the method that it calls:
 
 ```ts
-import { bench, compiledFrom, type Variant } from 'benk';
+import { bench, compiledFrom, type Variant } from '@snovader/benk';
 
 const view = new DataView(new ArrayBuffer(8));
 const METHODS = ['getInt8', 'getUint16', 'getInt32', 'getFloat64'];
@@ -309,8 +309,9 @@ Two functions from the same text are sources of their own too. It throws a
 `SyntaxError` for text that isn't an expression, and a `TypeError` for an
 expression that isn't a function.
 
-Both compile a string, which Workers and some browsers' pages forbid. So `benk`
-and `benk/d8` export them, and `benk/core` doesn't.
+Both compile a string, which Workers and some browsers' pages forbid. So
+`@snovader/benk` and `@snovader/benk/d8` export them, and `@snovader/benk/core`
+doesn't.
 
 ### Inputs in turn
 
@@ -320,7 +321,7 @@ function that returns the inputs one after another, and the first again after
 the last:
 
 ```ts
-import { bench, inTurn } from 'benk';
+import { bench, inTurn } from '@snovader/benk';
 
 const arrays = Array.from({ length: 4 }, (_, turn) =>
     Float64Array.from({ length: 1000 }, (_, i) => Math.sin(i + turn))
@@ -354,13 +355,14 @@ changes its input needs fresh input for each call, which `setup` prepares, as
 [Variants](#variants) describes.
 
 `inTurn()` keeps a copy of the array and throws a `RangeError` for an empty one.
-Each call compiles its function from a source of its own, so `benk/core` doesn't
-export it. In [`benchmarks/inputs-in-turn.ts`](benchmarks/inputs-in-turn.ts),
-reading one number took 2.98 to 3.22 ns with a counter by hand and 2.99 to 3.20
-ns with `inTurn()`. A generator step took 7.73 to 8.19 ns across all three
-variants. These are the fastest rounds from six runs on an Apple M2 Pro with
-Node 26.13.0. [Known confounds](#known-confounds) compares the constant input
-with the rotating inputs.
+Each call compiles its function from a source of its own, so
+`@snovader/benk/core` doesn't export it. In
+[`benchmarks/inputs-in-turn.ts`](benchmarks/inputs-in-turn.ts), reading one
+number took 2.98 to 3.22 ns with a counter by hand and 2.99 to 3.20 ns with
+`inTurn()`. A generator step took 7.73 to 8.19 ns across all three variants.
+These are the fastest rounds from six runs on an Apple M2 Pro with Node 26.13.0.
+[Known confounds](#known-confounds) compares the constant input with the
+rotating inputs.
 
 ### Lines after the tables
 
@@ -370,7 +372,7 @@ that's stderr. `bench()` hands its `print` to the `after` option, which it calls
 last, with the results:
 
 ```ts
-import { bench } from 'benk';
+import { bench } from '@snovader/benk';
 
 const text = 'benk '.repeat(200);
 const encoder = new TextEncoder();
@@ -925,7 +927,7 @@ calls `reduce()`. Its build writes `dist/index.js`.
    `bench/compare.ts`:
 
    ```ts
-   import { compareBuilds, compiledCopy } from 'benk';
+   import { compareBuilds, compiledCopy } from '@snovader/benk';
 
    /** What the script calls of a build */
    interface Numbers {
@@ -1158,10 +1160,10 @@ sharing them hid, are in [Known confounds](#known-confounds).
 
 ### Builds in d8
 
-`benk/d8` exports `compareBuilds()` too. d8 resolves an import from the module
-that imports it, which is benk's, so `--base` and `--head` are absolute paths
-there. When running d8 directly, give it two distinct files. The shell can load
-a file and a symbolic link to it as separate modules.
+`@snovader/benk/d8` exports `compareBuilds()` too. d8 resolves an import from
+the module that imports it, which is benk's, so `--base` and `--head` are
+absolute paths there. When running d8 directly, give it two distinct files. The
+shell can load a file and a symbolic link to it as separate modules.
 
 `benk-d8` resolves the command-line paths from its working directory. A script
 that supplies its own `args` can reuse either resolved argument or give an
@@ -1181,7 +1183,7 @@ Homebrew's d8 15.8.62.9, head's `sum` took 0.23 times base's time in each of the
 
 ## JSON results
 
-`--json` writes a `RunResult`, whose types `benk` exports:
+`--json` writes a `RunResult`, whose types `@snovader/benk` exports:
 
 ```jsonc
 {
@@ -1569,7 +1571,7 @@ sources instead.
 2. Import it in the benchmark, `bench.ts`:
 
    ```ts
-   import { bench } from 'benk';
+   import { bench } from '@snovader/benk';
    import { sumLoop } from './sum.ts';
 
    const numbers = Array.from({ length: 1000 }, (_, i) => Math.sin(i));
@@ -1592,7 +1594,7 @@ sources instead.
    writes `dist/bench.mjs` and `dist/bench.mjs.map`. benk stays an import:
 
    ```sh
-   npx rolldown bench.ts --file dist/bench.mjs --sourcemap --external benk --platform node
+   npx rolldown bench.ts --file dist/bench.mjs --sourcemap --external @snovader/benk --platform node
    ```
 
 4. Run the bundle:
@@ -1676,7 +1678,7 @@ script in d8 from Node instead. It takes d8's command line:
 | -------------- | ------------------------------------------------------------------------------------- |
 | `--d8=<path>`  | d8's binary. Without it, `d8` on the PATH.                                            |
 | d8's flags     | Passed to d8 before the script, in both runs. A flag with a value takes it after `=`. |
-| `<script>`     | The script: an ES module that calls `benk/d8`'s `bench()`, as d8 runs it.             |
+| `<script>`     | The script: an ES module that calls `@snovader/benk/d8`'s `bench()`, as d8 runs it.   |
 | `-- <options>` | The script's [options](#options), after `--`, as d8 passes a script its arguments.    |
 
 1. Write the script, `bench.mjs`, as [d8](#d8) shows.
@@ -1737,8 +1739,8 @@ said that the first 5 or 6 rounds ran near 1.50 to 1.53 µs.
   `bench()` measures the groups and returns their results, but prints no tables,
   writes no JSON and doesn't call `after`.
 - A bundle's source map places its positions, as in Node. A TypeScript
-  `bench.ts` that imported `bench` from `benk/d8` and `sumLoop` from `./sum.ts`,
-  bundled by rolldown 1.3.2 with
+  `bench.ts` that imported `bench` from `@snovader/benk/d8` and `sumLoop` from
+  `./sum.ts`, bundled by rolldown 1.3.2 with
   `rolldown bench.ts --file dist/bench.mjs --sourcemap`, had `sumLoop` at
   `sum.ts:1:24`, as in Node, in 3 runs.
 - d8 has no inspector, so benk-d8 reads the source maps after the traced run,
@@ -1918,7 +1920,7 @@ of its functions, `--v8-report` throws, rather than print an empty report.
 
 ## API
 
-`benk` exports these, and the types of what they take and return:
+`@snovader/benk` exports these, and the types of what they take and return:
 
 | Export                                | What it does                                                                                                                                                              |
 | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -1959,7 +1961,7 @@ results their own way. They take their options as an object:
 This script prints each table as `bench()` does, and then reads a result:
 
 ```ts
-import { formatGroup, measureGroups, type Group } from 'benk';
+import { formatGroup, measureGroups, type Group } from '@snovader/benk';
 
 const numbers = Array.from({ length: 1000 }, (_, i) => Math.sin(i));
 
@@ -2018,21 +2020,21 @@ when a sample saw a collection, as
 [The collection after the counts](#the-collection-after-the-counts) describes.
 
 benk has runtimes for Node, and for d8, as [d8](#d8) describes. A script for
-another runtime passes its own, and imports `benk/core` rather than `benk`.
-Importing `benk` loads Node's modules, whichever runtime times the variants.
-Importing `benk/core` loads none.
+another runtime passes its own, and imports `@snovader/benk/core` rather than
+`@snovader/benk`. Importing `@snovader/benk` loads Node's modules, whichever
+runtime times the variants. Importing `@snovader/benk/core` loads none.
 
-`benk/core` exports what `benk` does, except these, which need Node, or compile
-a string:
+`@snovader/benk/core` exports what `@snovader/benk` does, except these, which
+need Node, or compile a string:
 
-| Export            | What to do without it                                                                                                                         |
-| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| `bench()`         | Call `measureGroups()`, and print with `describeRun()` and `formatGroup()`. In d8, import `bench()` of `benk/d8`.                             |
-| `compareBuilds()` | Import both builds, and measure a group of each variant's pair, base's first, with `measureGroups()`. In d8, import it of `benk/d8`.          |
-| `NodeRuntime`     | Pass a `Runtime` as the `runtime` option, which `benk/core` requires.                                                                         |
-| `compiledCopy()`  | Write a function for each variant, or generate them at build time. In d8, import it of `benk/d8`.                                             |
-| `compiledFrom()`  | As `compiledCopy()`.                                                                                                                          |
-| `inTurn()`        | Keep a counter in the variant, as [`benchmarks/inputs-in-turn.ts`](benchmarks/inputs-in-turn.ts) does by hand. In d8, import it of `benk/d8`. |
+| Export            | What to do without it                                                                                                                                   |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `bench()`         | Call `measureGroups()`, and print with `describeRun()` and `formatGroup()`. In d8, import `bench()` of `@snovader/benk/d8`.                             |
+| `compareBuilds()` | Import both builds, and measure a group of each variant's pair, base's first, with `measureGroups()`. In d8, import it of `@snovader/benk/d8`.          |
+| `NodeRuntime`     | Pass a `Runtime` as the `runtime` option, which `@snovader/benk/core` requires.                                                                         |
+| `compiledCopy()`  | Write a function for each variant, or generate them at build time. In d8, import it of `@snovader/benk/d8`.                                             |
+| `compiledFrom()`  | As `compiledCopy()`.                                                                                                                                    |
+| `inTurn()`        | Keep a counter in the variant, as [`benchmarks/inputs-in-turn.ts`](benchmarks/inputs-in-turn.ts) does by hand. In d8, import it of `@snovader/benk/d8`. |
 
 A runtime that can't compile a string needs its loops written before it runs.
 Each variant needs a loop from a source of its own: V8 shares the compiled code
@@ -2053,7 +2055,7 @@ takes before the group's own. This script, `write-timers.ts`, writes a module of
 
 ```ts
 import { writeFileSync } from 'node:fs';
-import { timerSource } from 'benk/core';
+import { timerSource } from '@snovader/benk/core';
 
 const loops = Array.from(
     { length: 16 },
@@ -2063,7 +2065,7 @@ const loops = Array.from(
 writeFileSync(
     'timers.ts',
     `// @ts-nocheck
-import type { Timer } from 'benk/core';
+import type { Timer } from '@snovader/benk/core';
 
 export const timers: Timer[] = [
 ${loops.join(',\n')}
@@ -2076,7 +2078,7 @@ Run it with `node write-timers.ts`. This script, `bench.ts`, then times a group
 with those loops, and prints its table:
 
 ```ts
-import { formatGroup, measureGroups, type Runtime } from 'benk/core';
+import { formatGroup, measureGroups, type Runtime } from '@snovader/benk/core';
 import { timers } from './timers.ts';
 
 const numbers = Array.from({ length: 1000 }, (_, i) => Math.sin(i));
@@ -2138,17 +2140,17 @@ Node. Its V8 can be newer than Node's, or built otherwise. Homebrew's d8
 with [pointer compression](https://v8.dev/blog/pointer-compression) do, and Node
 26.13.0 has small integers of 32 bits.
 
-`benk/d8` exports d8's `bench()` and runtime, and what compiles a string, and
-loads none of Node's modules:
+`@snovader/benk/d8` exports d8's `bench()` and runtime, and what compiles a
+string, and loads none of Node's modules:
 
 | Export                              | What it does                                                                                                                                   |
 | ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `bench(groups, options?)`           | Runs a benchmark script in d8, as `benk`'s `bench()` does in Node, with the options that d8 can carry out.                                     |
-| `compareBuilds(groupsOf, options?)` | Compares two builds in d8, as `benk`'s `compareBuilds()` does in Node, with the options that d8 can carry out.                                 |
+| `bench(groups, options?)`           | Runs a benchmark script in d8, as `@snovader/benk`'s `bench()` does in Node, with the options that d8 can carry out.                           |
+| `compareBuilds(groupsOf, options?)` | Compares two builds in d8, as `@snovader/benk`'s `compareBuilds()` does in Node, with the options that d8 can carry out.                       |
 | `D8Runtime`                         | Times variants in d8, each in a timer loop that `new Function` compiles, as in Node, and with three of d8's flags counts array buffers' bytes. |
-| `compiledCopy(fn)`                  | Returns a copy of a function, compiled from a source of its own, as `benk`'s does.                                                             |
-| `compiledFrom(source)`              | Returns a function compiled from the text of a function expression, as `benk`'s does.                                                          |
-| `inTurn(inputs)`                    | Returns a function that returns the inputs one after another, as `benk`'s does.                                                                |
+| `compiledCopy(fn)`                  | Returns a copy of a function, compiled from a source of its own, as `@snovader/benk`'s does.                                                   |
+| `compiledFrom(source)`              | Returns a function compiled from the text of a function expression, as `@snovader/benk`'s does.                                                |
+| `inTurn(inputs)`                    | Returns a function that returns the inputs one after another, as `@snovader/benk`'s does.                                                      |
 
 d8 reads an import as a path, not as a package's name. So a script imports
 benk's bundle from `node_modules`, as this one, `bench.mjs`, does:
@@ -2243,15 +2245,15 @@ What a run in d8 reports differs from Node's:
   µs, which benk's estimate gives. A round of the default 1 ms spans 1,000 of
   them. Median rounds under 50 µs get the note.
 
-d8's `bench()` takes the options that `benk`'s does, as [API](#api) lists them.
-Their defaults are d8's: its `arguments`, a `D8Runtime`, and its `print()`,
-`printErr()` and `write()`. A script that prints or stores results its own way
-imports `measureGroups()` from `benk/core`, and passes a `D8Runtime` as the
-`runtime` option, as in [Runtimes](#runtimes).
+d8's `bench()` takes the options that `@snovader/benk`'s does, as [API](#api)
+lists them. Their defaults are d8's: its `arguments`, a `D8Runtime`, and its
+`print()`, `printErr()` and `write()`. A script that prints or stores results
+its own way imports `measureGroups()` from `@snovader/benk/core`, and passes a
+`D8Runtime` as the `runtime` option, as in [Runtimes](#runtimes).
 
-A TypeScript script, or one that imports `benk/d8` by name, as in Node, needs
-bundling into one module first. A `bench.ts` that did so ran as `bench.mjs` did,
-bundled by rolldown 1.3.2:
+A TypeScript script, or one that imports `@snovader/benk/d8` by name, as in
+Node, needs bundling into one module first. A `bench.ts` that did so ran as
+`bench.mjs` did, bundled by rolldown 1.3.2:
 
 ```sh
 rolldown bench.ts --file bench.mjs
@@ -2380,7 +2382,7 @@ For such a host, declare the groups in a module that only exports them, as
 `groups.ts`:
 
 ```ts
-import type { Group } from 'benk/core';
+import type { Group } from '@snovader/benk/core';
 
 const numbers = Array.from({ length: 1000 }, (_, i) => Math.sin(i));
 
@@ -2401,7 +2403,7 @@ Importing it times nothing. Node's script, `bench.ts`, runs the groups as it
 loads:
 
 ```ts
-import { bench } from 'benk';
+import { bench } from '@snovader/benk';
 import { groups } from './groups.ts';
 
 await bench(groups);
@@ -2412,7 +2414,7 @@ imports the `runtime` of [Runtimes](#runtimes)' script from a module of its own,
 `runtime.ts`, which exports it:
 
 ```ts
-import { formatGroup, measureGroups, type RunResult } from 'benk/core';
+import { formatGroup, measureGroups, type RunResult } from '@snovader/benk/core';
 import { groups } from './groups.ts';
 import { runtime } from './runtime.ts';
 
@@ -2711,10 +2713,10 @@ benk keeps these in view rather than out of the results:
   10 ms, Turbofan's code took over after 9 or 10 of the 36 rounds, and the
   ratios came closer to 1.
 
-  Time code in d8, with `benk/d8`, when it will run in a Worker or a browser,
-  and compare ratios within one engine. Node's V8 and d8's are different
-  versions, so a time in one against a time in the other compares the versions
-  too.
+  Time code in d8, with `@snovader/benk/d8`, when it will run in a Worker or a
+  browser, and compare ratios within one engine. Node's V8 and d8's are
+  different versions, so a time in one against a time in the other compares the
+  versions too.
 
 - **Code that both builds' calls share.** `compareBuilds()` loads each build as
   a module of its own. The script's code that calls a build is one function for

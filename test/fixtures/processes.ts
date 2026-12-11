@@ -22,7 +22,7 @@
 import { spawnSync } from 'node:child_process';
 import { appendFileSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { bench } from 'benk';
+import { bench } from '@snovader/benk';
 import { FakeRuntime } from '#test/fake-runtime';
 
 const counter = process.env.PROCESSES_RUNS ?? '';

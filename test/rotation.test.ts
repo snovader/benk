@@ -1,6 +1,6 @@
 import { describe, expect } from 'hypotes';
 import { fc, it } from 'hypotes/fast-check';
-import { rotation } from 'benk';
+import { rotation } from '@snovader/benk';
 
 /** How often each variant takes each position over the orders */
 function positionCounts(orders: number[][], count: number): number[][] {

@@ -1,9 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'hypotes';
-import * as benk from 'benk';
-import * as core from 'benk/core';
-import * as d8 from 'benk/d8';
+import * as benk from '@snovader/benk';
+import * as core from '@snovader/benk/core';
+import * as d8 from '@snovader/benk/d8';
 import { D8_OPTION } from '#source/node/d8-command';
 import { TRACE_FLAGS } from '#source/node/traced-run';
 

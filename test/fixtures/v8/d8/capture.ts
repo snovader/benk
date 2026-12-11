@@ -13,15 +13,21 @@ import { captureTracedRunInD8 } from '#test/fixtures/v8/captured-run';
 
 const BUNDLE = join(import.meta.dirname, 'bench.mjs');
 
-// d8 reads an import as a path, so the bundle has benk in it: `benk/d8`'s
-// source, for the `benk` that `bench.ts` imports, as `benk-d8` runs a
-// script with `benk/d8`'s `bench()`. Without comments, and without the
-// sources' text in the map, the bundle and its map are smaller, and the
-// report needs neither.
+// d8 reads an import as a path, so the bundle has benk in it:
+// `@snovader/benk/d8`'s source, for the `@snovader/benk` that `bench.ts`
+// imports, as `benk-d8` runs a script with `@snovader/benk/d8`'s `bench()`.
+// Without comments, and without the sources' text in the map, the bundle and
+// its map are smaller, and the report needs neither.
 const bundle = await rolldown({
     input: join(import.meta.dirname, '..', 'bench.ts'),
     platform: 'neutral',
-    resolve: { alias: { benk: fileURLToPath(import.meta.resolve('benk/d8')) } }
+    resolve: {
+        alias: {
+            '@snovader/benk': fileURLToPath(
+                import.meta.resolve('@snovader/benk/d8')
+            )
+        }
+    }
 });
 try {
     await bundle.write({

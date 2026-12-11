@@ -4,7 +4,7 @@
 // made the builds' groups, a line for each run, in the file that
 // `BUILDS_ORDER` names.
 import { appendFileSync } from 'node:fs';
-import { compareBuilds } from 'benk';
+import { compareBuilds } from '@snovader/benk';
 import { FakeRuntime } from '#test/fake-runtime';
 import type * as Builds from './builds/base.ts';
 

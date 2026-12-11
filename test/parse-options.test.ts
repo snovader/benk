@@ -1,11 +1,12 @@
-// The options of the command line, which `benk` and `benk/core` read the
-// same way, as Node's `parseArgs()` read them before benk read them itself,
-// for runtimes without `node:util`. `parseArgs()` is the reference here.
+// The options of the command line, which `@snovader/benk` and
+// `@snovader/benk/core` read the same way, as Node's `parseArgs()` read them
+// before benk read them itself, for runtimes without `node:util`.
+// `parseArgs()` is the reference here.
 import { parseArgs } from 'node:util';
 import { describe, expect } from 'hypotes';
 import { fc, it } from 'hypotes/fast-check';
-import * as benk from 'benk';
-import * as core from 'benk/core';
+import * as benk from '@snovader/benk';
+import * as core from '@snovader/benk/core';
 
 /** The options of the command line, as `parseOptions()` passed them to `parseArgs()` */
 const REFERENCE = {
@@ -27,8 +28,8 @@ const REFERENCE = {
 } as const;
 
 const ENTRY_POINTS = [
-    ['benk', benk.parseOptions],
-    ['benk/core', core.parseOptions]
+    ['@snovader/benk', benk.parseOptions],
+    ['@snovader/benk/core', core.parseOptions]
 ] as const;
 
 const FLAGS = ['aa', 'heap', 'v8-report', 'v8-check'];
