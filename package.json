@@ -1,6 +1,6 @@
 {
   "name": "benk",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Interleaved, rotated benchmarks for JavaScript, with an A/A pair in every group.",
   "keywords": [
     "benchmark",

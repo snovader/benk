@@ -362,5 +362,19 @@ them: the author does.
   `.yarnrc.yml` exempts `hypotes` and `@snovader/*`, the owner's own packages,
   with `npmPreapprovedPackages`, so that a new version of one installs on the
   day it's published.
-- Pack and publish only with Yarn, which replaces the exports with those of
-  `publishConfig`, as `scripts/require-yarn.ts` checks.
+
+### Releasing
+
+- A release on GitHub publishes the package. Set `version` in `package.json` in
+  a pull request, then publish a release whose tag names it, as `v1.2.3`.
+  `.github/workflows/release.yml` checks that the tag names the version, runs
+  `ci.yml` on the tag, and publishes with `yarn npm publish`, through npm's
+  trusted publishing, with provenance. The job runs in the `npm` environment,
+  which waits for the owner's approval. A release marked as a pre-release goes
+  under npm's `next` tag, and others under `latest`. The repository's rules keep
+  `v*` tags from being moved or deleted, so a release that went wrong takes a
+  new version.
+- Pack and publish only with Yarn, which replaces the exports and the bin with
+  those of `publishConfig`. npm keeps the source's, which the package leaves
+  out, so `prepack` fails under any other package manager, in
+  `scripts/require-yarn.ts`.
