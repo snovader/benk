@@ -19,6 +19,9 @@ jobs:
     name: Check the version
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    outputs:
+      name: ${{ steps.tag.outputs.name }}
+      version: ${{ steps.tag.outputs.version }}
     steps:
       - name: Checkout GitHub repo
         uses: actions/checkout@v7
@@ -26,12 +29,18 @@ jobs:
           persist-credentials: false
 
       - name: Check that the tag names the version in package.json
+        id: tag
         run: |
+          name="$(node -p "require('./package.json').name")"
           version="$(node -p "require('./package.json').version")"
           if [ "$TAG" != "v$version" ]; then
             echo "::error::The tag $TAG doesn't name version $version from package.json, whose tag is v$version"
             exit 1
           fi
+          {
+            echo "name=$name"
+            echo "version=$version"
+          } >> "$GITHUB_OUTPUT"
         env:
           TAG: ${{ github.event.release.tag_name }}
 
@@ -42,12 +51,15 @@ jobs:
 
   publish:
     name: Publish
-    needs: ci
+    needs: [version, ci]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     # Which npm's trusted publisher can name, and whose protection rules can
-    # restrict publishing to the release tags
-    environment: npm
+    # restrict publishing to the release tags. Its URL is the page of the
+    # version that the job publishes, which the deployment links to.
+    environment:
+      name: npm
+      url: https://www.npmjs.com/package/${{ needs.version.outputs.name }}/v/${{ needs.version.outputs.version }}
     permissions:
       contents: read
       # For trusted publishing, and to sign the provenance

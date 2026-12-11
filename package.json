@@ -1,6 +1,6 @@
 {
   "name": "@snovader/benk",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Interleaved, rotated benchmarks for JavaScript, with an A/A pair in every group.",
   "keywords": [
     "benchmark",
@@ -22,7 +22,7 @@
     "dist"
   ],
   "engines": {
-    "node": ">=24"
+    "node": ">=24.13.1"
   },
   "bin": {
     "benk-d8": "./source/benk-d8.ts"

@@ -265,7 +265,8 @@ them: the author does.
 ## Package and runtime
 
 - The package supports the versions of Node that `engines` names. Use a built-in
-  only when every one of them has it.
+  only when every one of them has it. `engines` starts at 24.13.1, the oldest
+  version that the tests run on, so that CI tests the oldest version it names.
 - Node runs the TypeScript source as it is, by stripping its types, so use only
   erasable syntax, and import relative modules with their `.ts` extensions.
 - The tests, examples and benchmarks run with
@@ -273,14 +274,13 @@ them: the author does.
   strips the types with oxc. Node's own stripping of a module as large as benk's
   source detaches an ArrayBuffer, which in Node 26 slows code that reads typed
   arrays for the rest of the process, as the README measures. `--no-strip-types`
-  came in Node 24.12, and hypotes needs Node 24.13.1, so developing benk needs
-  Node 24.13.1 or later, although the published bundle runs on what `engines`
-  names. The tests add `--enable-source-maps`, so that a stack trace points at
-  the TypeScript lines. `prepack`'s `node scripts/require-yarn.ts` keeps Node's
-  own stripping. Import a module in a parent directory by a private path of
-  package.json's `imports`, as `#source/core/types`, rather than by `../`, and
-  an entry point by its name, `@snovader/benk`, `@snovader/benk/core` or
-  `@snovader/benk/d8`. oxlint checks each of these.
+  came in Node 24.12, and hypotes needs Node 24.13.1, which is why `engines`
+  starts there. The tests add `--enable-source-maps`, so that a stack trace
+  points at the TypeScript lines. `prepack`'s `node scripts/require-yarn.ts`
+  keeps Node's own stripping. Import a module in a parent directory by a private
+  path of package.json's `imports`, as `#source/core/types`, rather than by
+  `../`, and an entry point by its name, `@snovader/benk`, `@snovader/benk/core`
+  or `@snovader/benk/d8`. oxlint checks each of these.
 - Name TypeScript and JavaScript files and their folders in kebab-case, as
   `timed-variant.ts`, whatever they export. oxlint checks the files' names.
 - `yarn build` bundles the entry points and `benk-d8` into `dist/` with
@@ -367,5 +367,19 @@ them: the author does.
   `.yarnrc.yml` exempts `hypotes` and `@snovader/*`, the owner's own packages,
   with `npmPreapprovedPackages`, so that a new version of one installs on the
   day it's published.
-- Pack and publish only with Yarn, which replaces the exports with those of
-  `publishConfig`, as `scripts/require-yarn.ts` checks.
+
+### Releasing
+
+- A release on GitHub publishes the package. Set `version` in `package.json` in
+  a pull request, then publish a release whose tag names it, as `v1.2.3`.
+  `.github/workflows/release.yml` checks that the tag names the version, runs
+  `ci.yml` on the tag, and publishes with `yarn npm publish`, through npm's
+  trusted publishing, with provenance. The job runs in the `npm` environment,
+  which waits for the owner's approval. A release marked as a pre-release goes
+  under npm's `next` tag, and others under `latest`. The repository's rules keep
+  `v*` tags from being moved or deleted, so a release that went wrong takes a
+  new version.
+- Pack and publish only with Yarn, which replaces the exports and the bin with
+  those of `publishConfig`. npm keeps the source's, which the package leaves
+  out, so `prepack` fails under any other package manager, in
+  `scripts/require-yarn.ts`.

@@ -13,7 +13,8 @@ if (!userAgent.startsWith('yarn/')) {
         'Pack and publish benk with Yarn, as `yarn pack` or ' +
             '`yarn npm publish`, which replace the exports of package.json ' +
             "with those of its publishConfig. npm keeps the source's " +
-            'exports, which the package leaves out.'
+            'exports, which the package leaves out. A release on GitHub ' +
+            'publishes the package, as AGENTS.md describes.'
     );
     process.exitCode = 1;
 }
