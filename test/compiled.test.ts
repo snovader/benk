@@ -4,8 +4,8 @@
 // caller sees of a copy.
 import { describe, expect } from 'hypotes';
 import { fc, it } from 'hypotes/fast-check';
-import { compiledCopy, compiledFrom, inTurn } from 'benk';
-import * as d8 from 'benk/d8';
+import { compiledCopy, compiledFrom, inTurn } from '@snovader/benk';
+import * as d8 from '@snovader/benk/d8';
 
 /** A variable of this module, which a copy can't read */
 const OFFSET = 7;
@@ -168,7 +168,7 @@ describe('inTurn', () => {
     });
 });
 
-describe('benk/d8', () => {
+describe('@snovader/benk/d8', () => {
     it('compiles copies and takes inputs in turn as benk does', () => {
         const next = d8.inTurn([1, 2]);
 

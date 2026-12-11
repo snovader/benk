@@ -143,21 +143,22 @@ them: the author does.
   own loading from TypeScript source, whose type stripping detaches an
   ArrayBuffer in Node 26. Record facts that the runtime knows, rather than
   states that it infers.
-- `source/index.ts` is the Node entry point, `benk`, which passes Node's runtime
-  to the core. `source/core.ts` is the core's entry point, `benk/core`, which
-  loads none of Node's modules and requires a runtime. It exports what `benk`
-  does, apart from what needs Node. `source/d8.ts` is d8's entry point,
-  `benk/d8`, which exports its runtime and its `bench()`, and loads none of
-  Node's modules: a script in d8 takes the rest from `benk/core`. A runtime for
-  browsers or Workers would be an entry point of its own too.
+- `source/index.ts` is the Node entry point, `@snovader/benk`, which passes
+  Node's runtime to the core. `source/core.ts` is the core's entry point,
+  `@snovader/benk/core`, which loads none of Node's modules and requires a
+  runtime. It exports what `@snovader/benk` does, apart from what needs Node.
+  `source/d8.ts` is d8's entry point, `@snovader/benk/d8`, which exports its
+  runtime and its `bench()`, and loads none of Node's modules: a script in d8
+  takes the rest from `@snovader/benk/core`. A runtime for browsers or Workers
+  would be an entry point of its own too.
 - `source/compiling` has what a benchmark script compiles from a string itself:
   `compiledCopy()` and `compiledFrom()`, and `inTurn()`, whose function is
   compiled for each caller, so that callers don't share its feedback. It's apart
   from the core, which compiles no strings, and from the runtimes' folders,
-  since it's the same in each host that compiles them. `benk` and `benk/d8`
-  export it, and `benk/core` doesn't. A helper that V8 inlines into a variant's
-  call belongs here, compiled for each caller, rather than in the core as one
-  function that every script shares.
+  since it's the same in each host that compiles them. `@snovader/benk` and
+  `@snovader/benk/d8` export it, and `@snovader/benk/core` doesn't. A helper
+  that V8 inlines into a variant's call belongs here, compiled for each caller,
+  rather than in the core as one function that every script shares.
 - `source/benk-d8.ts` is the entry point of the package's command, `benk-d8`,
   which runs a script in d8 from Node, so that `--v8-report` can run it again in
   d8, as d8 can't start a process. `source/node/d8-command.ts` reads its command
@@ -219,10 +220,10 @@ them: the author does.
   so take a value that may be null through `expectPresent`, of
   `test/expectations.ts`.
 - Import what a test tests by the name that the package exports it under,
-  `benk`, `benk/core` or `benk/d8`, which `yarn test:dist` runs on the bundle.
-  Import what the package doesn't export by its private path, as
-  `test/statistics.test.ts` imports `#source/core/statistics`, which suits
-  modules without state.
+  `@snovader/benk`, `@snovader/benk/core` or `@snovader/benk/d8`, which
+  `yarn test:dist` runs on the bundle. Import what the package doesn't export by
+  its private path, as `test/statistics.test.ts` imports
+  `#source/core/statistics`, which suits modules without state.
 - Time with the fake runtime of `test/fake-runtime.ts`, whose clock moves only
   when a fake call spends time, and whose heap grows only when one allocates, so
   that a test knows what a measurement should report. Tests of `NodeRuntime` and
@@ -255,10 +256,10 @@ them: the author does.
   tests read the map from the file.
 - The tests of the report in d8 read the traced run of
   `test/fixtures/v8/d8/bench.mjs`, the bundle of `test/fixtures/v8/bench.ts`
-  with `benk/d8` in it, which `test/fixtures/v8/d8/capture.ts` bundles and
-  traces on the d8 on the PATH, as `benk-d8` does. Capture it on each version of
-  d8 that the parsers are checked against. d8 names a script by its path, which
-  the parsers turn into its file's URL.
+  with `@snovader/benk/d8` in it, which `test/fixtures/v8/d8/capture.ts` bundles
+  and traces on the d8 on the PATH, as `benk-d8` does. Capture it on each
+  version of d8 that the parsers are checked against. d8 names a script by its
+  path, which the parsers turn into its file's URL.
 - Run the relevant code and checks, and state anything that could not be run.
 
 ## Package and runtime
@@ -278,8 +279,8 @@ them: the author does.
   the TypeScript lines. `prepack`'s `node scripts/require-yarn.ts` keeps Node's
   own stripping. Import a module in a parent directory by a private path of
   package.json's `imports`, as `#source/core/types`, rather than by `../`, and
-  an entry point by its name, `benk`, `benk/core` or `benk/d8`. oxlint checks
-  each of these.
+  an entry point by its name, `@snovader/benk`, `@snovader/benk/core` or
+  `@snovader/benk/d8`. oxlint checks each of these.
 - Name TypeScript and JavaScript files and their folders in kebab-case, as
   `timed-variant.ts`, whatever they export. oxlint checks the files' names.
 - `yarn build` bundles the entry points and `benk-d8` into `dist/` with
@@ -287,6 +288,10 @@ them: the author does.
   exports name the source, or the bundle with the `benk-dist` condition, which
   `yarn test:dist` runs the tests on; the published package's, in
   `publishConfig`, name the bundle.
+- The package's name is `@snovader/benk`, since npm refuses `benk` as too
+  similar to other packages' names. The project, its command `benk-d8`, and what
+  it names after itself, such as the `benk-dist` condition, stay benk.
+  `publishConfig`'s `access` makes the scoped package public.
 - benk has no runtime dependencies. Adding one needs strong justification.
 
 ## Documentation

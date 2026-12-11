@@ -1,6 +1,6 @@
 // A benchmark script whose `after` prints a line of its own after the
 // tables, which `cli.test.ts` runs to see where the line goes.
-import { bench } from 'benk';
+import { bench } from '@snovader/benk';
 
 let calls = 0;
 

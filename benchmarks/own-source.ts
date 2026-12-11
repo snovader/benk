@@ -4,7 +4,7 @@
 // `compiledCopy()` of it for each class. Run it with
 // `node --no-strip-types --import @snovader/node-hooks/register
 // benchmarks/own-source.ts`.
-import { bench, compiledCopy, type Variant } from 'benk';
+import { bench, compiledCopy, type Variant } from '@snovader/benk';
 
 /** The fields that a call reads */
 const FIELDS = 1000;

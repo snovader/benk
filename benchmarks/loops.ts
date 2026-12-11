@@ -2,7 +2,7 @@
 // sync loop: the same work, called from each loop. Run it with
 // `node --no-strip-types --import @snovader/node-hooks/register
 // benchmarks/loops.ts`.
-import { bench, type Variant } from 'benk';
+import { bench, type Variant } from '@snovader/benk';
 
 /** A step of a linear congruential generator: a few nanoseconds of work */
 let state = 1;

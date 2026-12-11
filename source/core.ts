@@ -1,6 +1,6 @@
-// The entry point of benk's core, `benk/core`, which loads none of Node's
-// modules, so that a script can import it where they're missing, as in a
-// Worker or a browser. It has no runtime of its own: a caller passes the
+// The entry point of benk's core, `@snovader/benk/core`, which loads none of
+// Node's modules, so that a script can import it where they're missing, as in
+// a Worker or a browser. It has no runtime of its own: a caller passes the
 // `Runtime` that times the variants.
 import * as measure from './core/measure.ts';
 import type { MeasureOptions, RunOptions } from './core/measure.ts';
@@ -34,8 +34,8 @@ export interface RuntimeOption {
 }
 
 /**
- * Measures a group's variants interleaved, as `benk`'s `measureGroup()`
- * does, with the runtime that the options name
+ * Measures a group's variants interleaved, as `@snovader/benk`'s
+ * `measureGroup()` does, with the runtime that the options name
  *
  * @throws {RangeError} If an option is out of its range.
  * @throws {TypeError} If the group has no variants, or two of the same name.
@@ -50,7 +50,7 @@ export function measureGroup(
 }
 
 /**
- * Measures each group whose name matches the filter, as `benk`'s
+ * Measures each group whose name matches the filter, as `@snovader/benk`'s
  * `measureGroups()` does, with the runtime that the options name
  *
  * @throws {RangeError} If an option is out of its range.

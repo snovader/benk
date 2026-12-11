@@ -4,7 +4,7 @@
 // own, so that each group's lead is chosen from that call alone. Run it with
 // `node --no-strip-types --import @snovader/node-hooks/register
 // benchmarks/array-buffers.ts`.
-import { bench, type Group } from 'benk';
+import { bench, type Group } from '@snovader/benk';
 
 let next = 0;
 

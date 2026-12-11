@@ -9,7 +9,7 @@ import {
     type HeapMeter,
     type Runtime,
     type SyncVariant
-} from 'benk';
+} from '@snovader/benk';
 import { expectClose, expectPresent } from './expectations.ts';
 import { FakeRuntime } from './fake-runtime.ts';
 

@@ -1,7 +1,7 @@
 // The build loaded first decides which call waits for its sibling to start
 // measuring. The two processes thus start measuring the calls in opposite
 // orders. Identical group names make a swap visible only in their ratios.
-import { compareBuilds, type BuildName } from 'benk';
+import { compareBuilds, type BuildName } from '@snovader/benk';
 import { FakeRuntime } from '#test/fake-runtime';
 
 const started = {

@@ -13,7 +13,7 @@ const BUNDLE = join(import.meta.dirname, 'bench.mjs');
 // benk stays an import, as the harness rather than the code that it times
 const bundle = await rolldown({
     input: join(import.meta.dirname, 'bench.ts'),
-    external: [/^benk(?:\/|$)/],
+    external: [/^@snovader\/benk(?:\/|$)/],
     platform: 'node'
 });
 try {

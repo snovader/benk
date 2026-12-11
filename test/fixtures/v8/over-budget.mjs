@@ -5,7 +5,7 @@
 // has V8 compile `addMix` with Turbofan before `bench()`, with V8's natives
 // syntax, which the test runs it with `--allow-natives-syntax` for. It's
 // JavaScript, as TypeScript can't parse that syntax.
-import { bench } from 'benk';
+import { bench } from '@snovader/benk';
 
 /** Too large for Turbofan to inline, at more than 460 B of bytecode */
 function mix(seed) {

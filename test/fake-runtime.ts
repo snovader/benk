@@ -12,7 +12,7 @@ import type {
     RuntimeDescription,
     SyncVariant,
     Timer
-} from 'benk';
+} from '@snovader/benk';
 
 export class FakeClock {
     #nanoseconds = 0;

@@ -15,7 +15,7 @@ import {
     type RunResult,
     type SyncVariant,
     type VariantAcrossProcesses
-} from 'benk';
+} from '@snovader/benk';
 import { withProcesses } from '#source/core/processes';
 import { formatProcesses } from '#source/core/report';
 import { expectClose, expectPresent } from './expectations.ts';

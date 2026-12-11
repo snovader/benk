@@ -3,7 +3,7 @@
 // `node --no-strip-types --import @snovader/node-hooks/register
 // benchmarks/small-integers/node.ts`, and `--sample-ms 10` for rounds in
 // which Turbofan compiles the timer loops.
-import { bench } from 'benk';
+import { bench } from '@snovader/benk';
 import { groups } from './groups.ts';
 
 await bench(groups);
