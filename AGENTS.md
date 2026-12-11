@@ -265,7 +265,8 @@ them: the author does.
 ## Package and runtime
 
 - The package supports the versions of Node that `engines` names. Use a built-in
-  only when every one of them has it.
+  only when every one of them has it. `engines` starts at 24.13.1, the oldest
+  version that the tests run on, so that CI tests the oldest version it names.
 - Node runs the TypeScript source as it is, by stripping its types, so use only
   erasable syntax, and import relative modules with their `.ts` extensions.
 - The tests, examples and benchmarks run with
@@ -273,14 +274,13 @@ them: the author does.
   strips the types with oxc. Node's own stripping of a module as large as benk's
   source detaches an ArrayBuffer, which in Node 26 slows code that reads typed
   arrays for the rest of the process, as the README measures. `--no-strip-types`
-  came in Node 24.12, and hypotes needs Node 24.13.1, so developing benk needs
-  Node 24.13.1 or later, although the published bundle runs on what `engines`
-  names. The tests add `--enable-source-maps`, so that a stack trace points at
-  the TypeScript lines. `prepack`'s `node scripts/require-yarn.ts` keeps Node's
-  own stripping. Import a module in a parent directory by a private path of
-  package.json's `imports`, as `#source/core/types`, rather than by `../`, and
-  an entry point by its name, `@snovader/benk`, `@snovader/benk/core` or
-  `@snovader/benk/d8`. oxlint checks each of these.
+  came in Node 24.12, and hypotes needs Node 24.13.1, which is why `engines`
+  starts there. The tests add `--enable-source-maps`, so that a stack trace
+  points at the TypeScript lines. `prepack`'s `node scripts/require-yarn.ts`
+  keeps Node's own stripping. Import a module in a parent directory by a private
+  path of package.json's `imports`, as `#source/core/types`, rather than by
+  `../`, and an entry point by its name, `@snovader/benk`, `@snovader/benk/core`
+  or `@snovader/benk/d8`. oxlint checks each of these.
 - Name TypeScript and JavaScript files and their folders in kebab-case, as
   `timed-variant.ts`, whatever they export. oxlint checks the files' names.
 - `yarn build` bundles the entry points and `benk-d8` into `dist/` with

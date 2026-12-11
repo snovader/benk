@@ -36,8 +36,8 @@ It times one process's variants against each other. It isn't a general harness
 with every statistic: [mitata](https://github.com/evanwashere/mitata) and
 [tinybench](https://github.com/tinylibs/tinybench) cover more ground.
 
-benk has no dependencies, and runs on Node 24 and later, and in [d8](#d8), the
-V8 shell.
+benk has no dependencies, and runs on Node 24.13.1 and later, and in [d8](#d8),
+the V8 shell.
 
 ## Quick start
 
