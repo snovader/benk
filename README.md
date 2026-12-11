@@ -1175,11 +1175,11 @@ npx benk-d8 bench/compare.mjs -- --base ../numbers-main/dist/index.js --head dis
 ```
 
 The script, `bench/compare.mjs`, imports `compareBuilds()` and `compiledCopy()`
-of `../node_modules/benk/dist/d8.js`, as [d8](#d8) describes, and is otherwise
-`bench/compare.ts` without its types. The first run prints the comparison of its
-own process, before `benk-d8` prints the comparison across the processes. With
-Homebrew's d8 15.8.62.9, head's `sum` took 0.23 times base's time in each of the
-6 processes, and `max` 1.00 to 1.01 times.
+of `../node_modules/@snovader/benk/dist/d8.js`, as [d8](#d8) describes, and is
+otherwise `bench/compare.ts` without its types. The first run prints the
+comparison of its own process, before `benk-d8` prints the comparison across the
+processes. With Homebrew's d8 15.8.62.9, head's `sum` took 0.23 times base's
+time in each of the 6 processes, and `max` 1.00 to 1.01 times.
 
 ## JSON results
 
@@ -1749,9 +1749,9 @@ said that the first 5 or 6 rounds ran near 1.50 to 1.53 µs.
   are errors, before benk-d8 runs d8. Both need Node's traced run: d8 has no
   inspector to read where a variant's `run` starts.
 - The report tells benk's functions by their files: those of benk's bundle,
-  which a script imports from `node_modules/benk/dist`, or which a bundle's
-  source map names. A bundle that has benk in it, without a source map, can't
-  tell them from the script's.
+  which a script imports from `node_modules/@snovader/benk/dist`, or which a
+  bundle's source map names. A bundle that has benk in it, without a source map,
+  can't tell them from the script's.
 
 benk-d8 carries out `--processes` too, as [Across processes](#across-processes)
 describes it in Node, but runs d8 once for each process:
@@ -2156,7 +2156,7 @@ d8 reads an import as a path, not as a package's name. So a script imports
 benk's bundle from `node_modules`, as this one, `bench.mjs`, does:
 
 ```js
-import { bench } from './node_modules/benk/dist/d8.js';
+import { bench } from './node_modules/@snovader/benk/dist/d8.js';
 
 const numbers = Array.from({ length: 1000 }, (_, i) => Math.sin(i));
 
@@ -2273,7 +2273,7 @@ d8 counts array buffers' bytes when it starts with three of its flags. This
 script, `copy.mjs`, copies an array, on the heap and into a typed array:
 
 ```js
-import { bench } from './node_modules/benk/dist/d8.js';
+import { bench } from './node_modules/@snovader/benk/dist/d8.js';
 
 const numbers = Array.from({ length: 1000 }, (_, i) => Math.sin(i));
 
