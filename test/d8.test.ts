@@ -91,6 +91,7 @@ async function bundleDriver(name: Driver): Promise<string> {
                 '@snovader/benk/d8': fileURLToPath(import.meta.resolve('@snovader/benk/d8'))
             }
         },
+        tsconfig: false,
         write: false,
         logLevel: 'silent'
     });

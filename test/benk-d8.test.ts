@@ -552,6 +552,8 @@ async function writeScript(directory: string, name: string, code: string): Promi
         resolve: {
             alias: { '@snovader/benk/d8': fileURLToPath(import.meta.resolve('@snovader/benk/d8')) }
         },
+        // The bundle in dist/, which tsconfig.json doesn't include
+        tsconfig: false,
         logLevel: 'silent'
     });
 
