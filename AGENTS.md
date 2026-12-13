@@ -156,15 +156,18 @@ them: the author does.
   compiled for each caller, so that callers don't share its feedback. It's apart
   from the core, which compiles no strings, and from the runtimes' folders,
   since it's the same in each host that compiles them. `@snovader/benk` and
-  `@snovader/benk/d8` export it, and `@snovader/benk/core` doesn't. A helper
+  `@snovader/benk/d8` export it, and `@snovader/benk/core` doesn't. It has the
+  runtimes' own compilation too, in `timer-loops.ts`, which numbers the loops of
+  Node's and d8's runtimes together, and which no entry point exports. A helper
   that V8 inlines into a variant's call belongs here, compiled for each caller,
   rather than in the core as one function that every script shares.
 - `source/benk-d8.ts` is the entry point of the package's command, `benk-d8`,
   which runs a script in d8 from Node, so that `--v8-report` can run it again in
   d8, as d8 can't start a process. `source/node/d8-command.ts` reads its command
   line, which is d8's, and `source/node/traced-run.ts` runs d8 with the trace
-  flags. package.json's `bin` names its source, and `publishConfig`'s its
-  bundle.
+  flags. Each child process, Node's or d8's, runs through `runProcess()` of
+  `source/node/run-process.ts`, which says where its streams go. package.json's
+  `bin` names its source, and `publishConfig`'s its bundle.
 - The command line is the core's, in `command-line.ts`: the options, which
   `arguments.ts` reads as Node's `parseArgs()` does, since `node:util` is
   Node's, and the run that prints the description and the tables. Each entry
@@ -173,7 +176,8 @@ them: the author does.
   there, as `--v8-report` is in d8's `bench()`, which `benk-d8` carries out
   instead, and a new option needs a decision for each host, which the README's
   table for d8 records. `benk-d8` passes d8 the script's options, but those that
-  it carries out.
+  it carries out, which `withoutOptions()` leaves out by their names, with the
+  core's own reading of the arguments.
 - `compareBuilds()` loads each build's module the way its host imports a path:
   Node by its file's URL, and d8 by an absolute path, which benk-d8 resolves
   from its working directory. The core, in `builds.ts`, pairs the builds'

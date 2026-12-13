@@ -7,6 +7,7 @@ import { describe, expect } from 'hypotes';
 import { fc, it } from 'hypotes/fast-check';
 import * as benk from '@snovader/benk';
 import * as core from '@snovader/benk/core';
+import { withoutOptions } from '#source/core/command-line';
 
 /** The options of the command line, as `parseOptions()` passed them to `parseArgs()` */
 const REFERENCE = {
@@ -158,5 +159,33 @@ describe('parseOptions', () => {
         expect(parse).toThrow(TypeError);
         expect(parse).toThrow('--warmup-rounds=-1');
         expect(() => core.parseOptions(['--warmup-rounds=-1'])).toThrow(RangeError);
+    });
+});
+
+describe('withoutOptions', () => {
+    const dropped = fc.subarray([...FLAGS, ...WITH_VALUES]);
+
+    it.prop([argumentLists, dropped], { numRuns: 1000 })(
+        'leaves the other options as they were set, and none of those dropped',
+        (args, names) => {
+            fc.pre(plainArguments(args) != null);
+
+            const { values } = parseArgs({ ...REFERENCE, args: [...args] });
+            const kept = Object.fromEntries(
+                Object.entries(values).filter(([option]) => !names.includes(option))
+            );
+            const left = parseArgs({ ...REFERENCE, args: withoutOptions(args, names) });
+
+            expect({ ...left.values }).toStrictEqual(kept);
+        }
+    );
+
+    it('drops an option with its value, after = or a space, and a negated flag', () => {
+        const args = ['--processes', '3', '--rounds=7', '--no-v8-report', '--json=-', '--no-aa'];
+
+        expect(withoutOptions(args, ['processes', 'v8-report', 'json'])).toStrictEqual([
+            '--rounds=7',
+            '--no-aa'
+        ]);
     });
 });
