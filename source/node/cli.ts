@@ -56,10 +56,9 @@ import {
     formatV8Report,
     formatVariants,
     type FormatOptions,
-    type FunctionReport,
     type VariantFormat
 } from './v8-report.ts';
-import { plainReport, variantsV8 } from './v8-results.ts';
+import { variantsV8 } from './v8-results.ts';
 
 /**
  * The exit code of a run whose V8 check failed, which `bench()` sets. It
@@ -446,16 +445,14 @@ async function traceScript(
     { call, filter, check, maxBytecodeSize }: TraceOptions
 ): Promise<{ result: RunResult; lines: string[] }> {
     const traced = await runTraced(script, process.argv.slice(2));
-    const { marked, logged, sourceMaps, reports, isScript } =
+    const { marked, log, sourceMaps, reports, isScript } =
         await readTracedReport(script, traced, { filter });
     const limits = await inliningLimits(check);
 
     // This call's part of the traced run, of its own groups
     const bench = marked.benches.get(call);
     const variants =
-        bench == null
-            ? undefined
-            : variantsV8(measured.groups, bench, logged, sourceMaps);
+        bench == null ? undefined : variantsV8(measured.groups, bench, log);
     // Each group's timed rounds, where the traces place them
     const timed = bench?.timed?.map((trace, i) => ({
         name: measured.groups.at(i)?.name ?? '',
@@ -466,14 +463,13 @@ async function traceScript(
         script,
         filter: filter?.source ?? '',
         limits,
-        functions: reports.map(plainReport),
+        functions: Array.from(reports.values()),
         check:
             check && limits != null
-                ? checkFunctions(reports, timed, {
+                ? checkFunctions(reports, timed, log, {
                       limits,
                       maxBytecodeSize,
-                      isScript,
-                      sourceMaps
+                      isScript
                   })
                 : null
     };
@@ -481,7 +477,7 @@ async function traceScript(
 
     return {
         result,
-        lines: reportLines(reports, result, { filter, sourceMaps, isScript })
+        lines: reportLines(result, { filter, sourceMaps, isScript })
     };
 }
 
@@ -507,16 +503,15 @@ async function inliningLimits(check: boolean): Promise<InliningLimits | null> {
  * directory that the script runs in
  */
 function reportLines(
-    reports: FunctionReport[],
     { groups, v8Report }: RunResult & { v8Report: V8Report },
     options: Pick<FormatOptions, 'filter' | 'sourceMaps'> &
         Pick<VariantFormat, 'isScript'>
 ): string[] {
-    const { script, limits, check } = v8Report;
+    const { script, functions, limits, check } = v8Report;
     const directory = process.cwd();
 
     return [
-        ...formatV8Report(reports, { ...options, script, directory }),
+        ...formatV8Report(functions, { ...options, script, directory }),
         ...formatVariants(groups, { directory, isScript: options.isScript }),
         '',
         formatLimits(limits),

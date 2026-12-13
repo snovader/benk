@@ -126,6 +126,13 @@ them: the author does.
   against.
 - Results are plain data that `JSON.stringify` writes as they are. A change to a
   field of `RunResult` changes `schema`.
+- V8's report has one model after `v8-trace.ts` has parsed the traces: the
+  results' types, as `V8FunctionReport`, which `source/node/v8-functions.ts`
+  builds from them, and which the report's lines are formatted from. A
+  function's address joins its traces, and stays a key of a collection, as the
+  results have none. Its `FunctionLog` places every position in its source, so
+  nothing else takes the source maps to place one. A new field of the report is
+  a field of the results' type, set where the functions are collected.
 - Report a confound that benk can't remove in the README's known confounds, with
   the measurement that shows it.
 

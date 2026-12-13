@@ -1,8 +1,6 @@
 // V8's report as the results have it: the traced run's markers, what the
 // traces tie to each variant, Turbofan's limits, and the check of
 // `--v8-check`, on the fixtures' traced runs of `fixtures/v8/bench.ts`
-import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { describe, expect } from 'hypotes';
 import { fc, it } from 'hypotes/fast-check';
 import {
@@ -14,22 +12,29 @@ import {
 import { functionPositions } from '#source/node/function-positions';
 import { readTracedOutput, type TracedGroup } from '#source/node/traced-markers';
 import { checkFunctions } from '#source/node/v8-check';
+import { FunctionLog, type CollectedFunctions } from '#source/node/v8-functions';
 import { parseInliningLimits, readInliningLimits } from '#source/node/v8-limits';
-import {
-    formatCheck,
-    formatLimits,
-    formatVariants,
-    isScriptUrl,
-    reportFunctions
-} from '#source/node/v8-report';
+import { formatCheck, formatLimits, formatVariants, isScriptUrl } from '#source/node/v8-report';
 import { variantsV8 } from '#source/node/v8-results';
-import { parseTrace, type SourcePosition, type V8Trace } from '#source/node/v8-trace';
+import {
+    parseTrace,
+    type LoggedFunction,
+    type SourcePosition,
+    type TurbofanCompilation,
+    type V8Trace
+} from '#source/node/v8-trace';
 import { expectPresent } from './expectations.ts';
 import { FakeRuntime } from './fake-runtime.ts';
-import { fixture, traced, BENCH, BENCH_URL, REPOSITORY, VERSIONS } from './v8-fixtures.ts';
-
-/** benk's directory in the fixtures, as `capture.ts` loaded it from its source */
-const BENK_SOURCE = `${pathToFileURL(join(REPOSITORY, 'source')).href}/`;
+import {
+    fixture,
+    listedFunctions,
+    traced,
+    BENCH,
+    BENCH_URL,
+    BENK_SOURCE,
+    REPOSITORY,
+    VERSIONS
+} from './v8-fixtures.ts';
 
 const isScript = (url: string): boolean => isScriptUrl(url, BENK_SOURCE);
 
@@ -95,7 +100,7 @@ function variantsOf(
     groups: TracedGroup[] = tracedGroups()
 ): Map<string, VariantV8 | null> {
     const { trace, logged } = traced(version);
-    const [variants] = variantsV8(results, { trace, timed: [], groups }, logged, undefined);
+    const [variants] = variantsV8(results, { trace, timed: [], groups }, new FunctionLog(logged));
 
     return new Map(results[0].variants.map(({ name }, i) => [name, variants[i]]));
 }
@@ -358,7 +363,7 @@ describe('readTracedOutput', () => {
         ].join('\n');
         const deoptimizationsOf = (inOrder: boolean): V8VariantDeoptimization[] => {
             const bench = expectPresent(readTracedOutput(marked, inOrder).benches.get(0));
-            const [variants] = variantsV8(results, bench, logged, undefined);
+            const [variants] = variantsV8(results, bench, new FunctionLog(logged));
 
             return variants.flatMap(v8 => expectPresent(v8).deoptimizations);
         };
@@ -386,20 +391,21 @@ describe('checkFunctions', () => {
     const listed = (
         version: string,
         filter?: RegExp
-    ): { trace: V8Trace; reports: ReturnType<typeof reportFunctions> } => {
+    ): { trace: V8Trace; reports: CollectedFunctions; log: FunctionLog } => {
         const { trace, logged } = traced(version);
         return {
             trace,
-            reports: reportFunctions(trace, logged, { benkDirectory: BENK_SOURCE, filter })
+            reports: listedFunctions({ trace, logged, filter }),
+            log: new FunctionLog(logged)
         };
     };
 
     it.each(VERSIONS)(
         "fails a function over Turbofan's limit that it considered inlining, on Node %s",
         version => {
-            const { reports } = listed(version);
+            const { reports, log } = listed(version);
 
-            const check = checkFunctions(reports, [], {
+            const check = checkFunctions(reports, [], log, {
                 limits: LIMITS,
                 maxBytecodeSize: undefined,
                 isScript
@@ -418,11 +424,11 @@ describe('checkFunctions', () => {
     );
 
     it('passes where V8 allows more bytecode, and nothing deoptimized in timed rounds', () => {
-        const { reports } = listed('26.13.0');
+        const { reports, log } = listed('26.13.0');
         const limits = { ...LIMITS, maxInlinedBytecodeSize: 1000 };
 
         expect(
-            checkFunctions(reports, [], { limits, maxBytecodeSize: undefined, isScript })
+            checkFunctions(reports, [], log, { limits, maxBytecodeSize: undefined, isScript })
         ).toStrictEqual({
             passed: true,
             deoptimizationsChecked: true,
@@ -432,8 +438,8 @@ describe('checkFunctions', () => {
     });
 
     it("says that it didn't check for deoptimizations without the timed rounds' traces", () => {
-        const { reports } = listed('26.13.0');
-        const check = checkFunctions(reports, undefined, {
+        const { reports, log } = listed('26.13.0');
+        const check = checkFunctions(reports, undefined, log, {
             limits: LIMITS,
             maxBytecodeSize: undefined,
             isScript
@@ -451,21 +457,21 @@ describe('checkFunctions', () => {
     it.prop([fc.constantFrom(...VERSIONS), fc.integer({ min: 1, max: 1000 })])(
         "fails each hot function of the script over the user's limit, and no other",
         (version, limit) => {
-            const { reports } = listed(version);
-            const check = checkFunctions(reports, [], {
+            const { reports, log } = listed(version);
+            const check = checkFunctions(reports, [], log, {
                 limits: { ...LIMITS, maxInlinedBytecodeSize: 1000 },
                 maxBytecodeSize: limit,
                 isScript
             });
 
-            const hot = reports.filter(
+            const hot = Array.from(reports.values()).filter(
                 ({ position, topLevel, bytecodeSize, tiers, callers }) =>
                     position != null &&
                     isScript(position.url) &&
                     !topLevel &&
                     bytecodeSize != null &&
                     bytecodeSize > limit &&
-                    (callers.length > 0 || tiers.some(({ value }) => value.tier === 'TURBOFAN_JS'))
+                    (callers.length > 0 || tiers.some(({ tier }) => tier === 'TURBOFAN_JS'))
             );
             expect(check.failures.map(failure => failure.kind)).toStrictEqual(
                 hot.map(() => 'over limit')
@@ -480,14 +486,12 @@ describe('checkFunctions', () => {
     it.prop([fc.constantFrom(...VERSIONS), fc.infiniteStream(fc.boolean())])(
         "fails each deoptimization of a listed function in a group's timed rounds",
         (version, chosen) => {
-            const { trace, reports } = listed(version);
+            const { trace, reports, log } = listed(version);
             const timed: V8Trace = {
                 ...trace,
                 deoptimizations: trace.deoptimizations.filter(() => chosen.next().value)
             };
-            const listedAddresses = new Set(reports.map(report => report.function));
-
-            const check = checkFunctions(reports, [{ name: 'sums', trace: timed }], {
+            const check = checkFunctions(reports, [{ name: 'sums', trace: timed }], log, {
                 limits: { ...LIMITS, maxInlinedBytecodeSize: 1000 },
                 maxBytecodeSize: undefined,
                 isScript
@@ -497,18 +501,77 @@ describe('checkFunctions', () => {
                 (sum, failure) => sum + (failure.kind === 'deoptimized' ? failure.count : 0),
                 0
             );
-            expect(failed).toBe(
-                timed.deoptimizations.filter(d => listedAddresses.has(d.function)).length
-            );
+            expect(failed).toBe(timed.deoptimizations.filter(d => reports.has(d.function)).length);
             expect(check.passed).toBe(failed === 0);
         }
     );
 
+    it('names each function that considered inlining one over the limit, those described alike too', () => {
+        // Two timer loops, which V8 names and places alike
+        const loop = (address: string): LoggedFunction => ({
+            function: address,
+            name: '',
+            topLevel: false,
+            position: { url: '', line: 1, column: 20 },
+            bytecodeSize: 72
+        });
+        const large: LoggedFunction = {
+            function: '0x10',
+            name: 'large',
+            topLevel: false,
+            position: { url: BENCH_URL, line: 3, column: 1 },
+            bytecodeSize: 900
+        };
+        const considers = (address: string): TurbofanCompilation => ({
+            function: address,
+            name: '',
+            osr: false,
+            candidates: [{ ...large, inlined: false, reason: 'exceeds bytecode limit' }]
+        });
+        const trace: V8Trace = {
+            compilations: [],
+            deoptimizations: [],
+            turbofan: [considers('0x20'), considers('0x30'), considers('0x20')]
+        };
+        const logged = new Map([large, loop('0x20'), loop('0x30')].map(fn => [fn.function, fn]));
+
+        const check = checkFunctions(
+            listedFunctions({ trace, logged }),
+            [],
+            new FunctionLog(logged),
+            {
+                limits: LIMITS,
+                maxBytecodeSize: undefined,
+                isScript
+            }
+        );
+
+        const described = {
+            name: '',
+            topLevel: false,
+            position: { url: '', line: 1, column: 20 },
+            bytecodeSize: 72
+        };
+        expect(check.failures).toStrictEqual([
+            {
+                kind: 'over budget',
+                function: {
+                    name: 'large',
+                    topLevel: false,
+                    position: { url: BENCH_URL, line: 3, column: 1 },
+                    bytecodeSize: 900
+                },
+                limit: 460,
+                consideredFor: [described, described]
+            }
+        ]);
+    });
+
     it('checks only the functions that the filter lists', () => {
-        const { reports } = listed('26.13.0', /^sum$/u);
+        const { reports, log } = listed('26.13.0', /^sum$/u);
 
         expect(
-            checkFunctions(reports, [], {
+            checkFunctions(reports, [], log, {
                 limits: LIMITS,
                 maxBytecodeSize: 1,
                 isScript
@@ -517,7 +580,7 @@ describe('checkFunctions', () => {
     });
 
     it('writes each failure, those alike once with their count', () => {
-        const { trace, reports } = listed('26.13.0');
+        const { trace, reports, log } = listed('26.13.0');
         const twice: V8Trace = {
             ...trace,
             deoptimizations: trace.deoptimizations.filter(({ name }) => name === 'mix')
@@ -528,6 +591,7 @@ describe('checkFunctions', () => {
                 { name: 'sums', trace: twice },
                 { name: 'sums', trace: twice }
             ],
+            log,
             {
                 limits: LIMITS,
                 maxBytecodeSize: undefined,

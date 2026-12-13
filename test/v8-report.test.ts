@@ -1,29 +1,24 @@
 // The V8 report: which functions it lists, and how it writes them, on the
 // fixtures' traced runs and on traces made up to cover what they don't
 import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { describe, expect } from 'hypotes';
 import { fc, it } from 'hypotes/fast-check';
+import type { V8Function, V8FunctionReport, V8Position } from '@snovader/benk';
 import { readSourceMaps, SourceMaps } from '#source/node/source-maps';
-import {
-    formatV8Report,
-    reportFunctions,
-    tracedScripts,
-    type FunctionReport
-} from '#source/node/v8-report';
+import { formatV8Report, tracedScripts } from '#source/node/v8-report';
 import {
     parseCodeLog,
     parseTrace,
     type Compilation,
     type Deoptimization,
     type LoggedFunction,
-    type SourcePosition,
     type TurbofanCompilation,
     type V8Trace
 } from '#source/node/v8-trace';
 import {
     asOnWindows,
     fixture,
+    listedFunctions,
     traced,
     BENCH,
     BUNDLE,
@@ -36,8 +31,10 @@ import {
     VERSIONS
 } from './v8-fixtures.ts';
 
-/** benk's directory in the fixtures, as `capture.ts` loaded it from its source */
-const BENK_SOURCE = `${pathToFileURL(join(REPOSITORY, 'source')).href}/`;
+/** The functions that the report lists of a run, in its order */
+function reported(run: Parameters<typeof listedFunctions>[0]): V8FunctionReport[] {
+    return Array.from(listedFunctions(run).values());
+}
 
 const FORMAT = { script: join(REPOSITORY, BENCH), directory: REPOSITORY };
 
@@ -51,8 +48,7 @@ function linesOf(lines: string[], first: string): string[] {
 }
 
 describe.each(VERSIONS)('the report of the traced run on Node %s', version => {
-    const { trace, logged } = traced(version);
-    const reports = reportFunctions(trace, logged, { benkDirectory: BENK_SOURCE });
+    const reports = reported(traced(version));
     const lines = formatV8Report(reports, FORMAT);
 
     it("lists the script's functions by position, then other functions that deoptimized in its code", () => {
@@ -100,6 +96,43 @@ describe.each(VERSIONS)('the report of the traced run on Node %s', version => {
         ]);
     });
 
+    it("has each function's fields in the order that the results' JSON writes them in", () => {
+        const mix = reports.find(({ name }) => name === 'mix');
+        const mixAll = reports.find(({ name }) => name === 'mixAll');
+
+        expect(Object.keys(mix ?? {})).toStrictEqual([
+            'name',
+            'topLevel',
+            'position',
+            'bytecodeSize',
+            'tiers',
+            'deoptimizations',
+            'callees',
+            'callers'
+        ]);
+        expect(JSON.stringify(mix?.tiers[0])).toBe('{"tier":"MAGLEV","osr":false,"count":2}');
+        expect(Object.keys(mix?.position ?? {})).toStrictEqual(['url', 'line', 'column']);
+        expect(Object.keys(mix?.deoptimizations[0] ?? {})).toStrictEqual([
+            'tier',
+            'kind',
+            'reason',
+            'positions',
+            'count'
+        ]);
+        expect(Object.keys(mixAll?.callees[0] ?? {})).toStrictEqual([
+            'function',
+            'inlined',
+            'reason',
+            'count'
+        ]);
+        expect(Object.keys(mix?.callers[0].function ?? {})).toStrictEqual([
+            'name',
+            'topLevel',
+            'position',
+            'bytecodeSize'
+        ]);
+    });
+
     it('writes a script without a URL, as of a timer loop, as <anonymous>', () => {
         const loops = lines.filter(line => line.startsWith('(anonymous) <anonymous>:1:20, '));
 
@@ -116,11 +149,7 @@ describe('the report of the bundled traced run', () => {
 
     async function lines(options: { filter?: RegExp } = {}): Promise<string[]> {
         const sourceMaps = await readSourceMaps(tracedScripts(trace, logged));
-        const reports = reportFunctions(trace, logged, {
-            benkDirectory: BENK_SOURCE,
-            sourceMaps,
-            ...options
-        });
+        const reports = reported({ trace, logged, sourceMaps, ...options });
 
         return formatV8Report(reports, { ...format, sourceMaps, ...options });
     }
@@ -160,7 +189,7 @@ describe('the report of the bundled traced run', () => {
     });
 
     it("writes the bundle's own positions without its source map", () => {
-        const reports = reportFunctions(trace, logged, { benkDirectory: BENK_SOURCE });
+        const reports = reported({ trace, logged });
 
         expect(formatV8Report(reports, format)[3]).toBe(`sum ${BUNDLE}:4:13, 38 B of bytecode`);
     });
@@ -171,7 +200,7 @@ describe('the report of the bundled traced run', () => {
             ['file:///project/node_modules/library/index.js', "it couldn't be read (EACCES)"]
         ]);
         const sourceMaps = new SourceMaps(new Map(), unread);
-        const reports = reportFunctions(trace, logged, { benkDirectory: BENK_SOURCE, sourceMaps });
+        const reports = reported({ trace, logged, sourceMaps });
 
         expect(formatV8Report(reports, { ...format, sourceMaps }).slice(0, 5)).toStrictEqual([
             '',
@@ -207,10 +236,7 @@ describe('the report of the bundled traced run', () => {
             )
         };
         const sourceMaps = await readSourceMaps(tracedScripts(windows.trace, windows.logged));
-        const reports = reportFunctions(windows.trace, windows.logged, {
-            benkDirectory: BENK_SOURCE,
-            sourceMaps
-        });
+        const reports = reported({ ...windows, sourceMaps });
 
         expect(formatV8Report(reports, { ...format, sourceMaps })).toStrictEqual(await lines());
     });
@@ -227,11 +253,7 @@ describe(`the report of the traced run in d8 ${D8_VERSION}`, () => {
 
     async function lines(options: { filter?: RegExp } = {}): Promise<string[]> {
         const sourceMaps = await readSourceMaps(tracedScripts(trace, logged));
-        const reports = reportFunctions(trace, logged, {
-            benkDirectory: BENK_SOURCE,
-            sourceMaps,
-            ...options
-        });
+        const reports = reported({ trace, logged, sourceMaps, ...options });
 
         return formatV8Report(reports, { ...format, sourceMaps, ...options });
     }
@@ -293,15 +315,14 @@ describe('formatV8Report', () => {
     });
 
     it('counts lines alike together, as of the timer loops that inline a function', () => {
-        const loop = (address: string): FunctionReport['callers'][number]['value']['other'] => ({
-            function: address,
+        // Two loops, which V8 names and places alike
+        const loop = (): V8Function => ({
             name: '',
             topLevel: false,
             position: { url: '', line: 1, column: 20 },
             bytecodeSize: 72
         });
-        const report: FunctionReport = {
-            function: '0x10',
+        const report: V8FunctionReport = {
             name: 'run',
             topLevel: false,
             position: { url: 'node:test', line: 2, column: 3 },
@@ -310,8 +331,8 @@ describe('formatV8Report', () => {
             deoptimizations: [],
             callees: [],
             callers: [
-                { value: { other: loop('0x20'), inlined: true, reason: undefined }, count: 1 },
-                { value: { other: loop('0x30'), inlined: true, reason: undefined }, count: 2 }
+                { function: loop(), inlined: true, reason: null, count: 1 },
+                { function: loop(), inlined: true, reason: null, count: 2 }
             ]
         };
 
@@ -322,13 +343,12 @@ describe('formatV8Report', () => {
     });
 
     it("writes Node's modules by their URLs, and on-stack replacement as OSR", () => {
-        const report: FunctionReport = {
-            function: '0x10',
+        const report: V8FunctionReport = {
             name: 'normalizeString',
             topLevel: false,
             position: { url: 'node:path', line: 69, column: 30 },
-            bytecodeSize: undefined,
-            tiers: [{ value: { tier: 'MAGLEV', osr: true }, count: 1 }],
+            bytecodeSize: null,
+            tiers: [{ tier: 'MAGLEV', osr: true, count: 1 }],
             deoptimizations: [],
             callees: [],
             callers: []
@@ -449,12 +469,12 @@ function report(
         logged: Map<string, LoggedFunction>;
     },
     filter?: RegExp
-): FunctionReport[] {
-    return reportFunctions(trace, logged, { benkDirectory: BENK, filter });
+): Array<[address: string, report: V8FunctionReport]> {
+    return Array.from(listedFunctions({ trace, logged, benkDirectory: BENK, filter }));
 }
 
 /** A function's name, as the report writes it */
-function writtenName({ name, topLevel }: FunctionReport): string {
+function writtenName({ name, topLevel }: V8FunctionReport): string {
     return topLevel ? '(top level)' : name || '(anonymous)';
 }
 
@@ -485,14 +505,14 @@ describe('reportFunctions', () => {
                 return position != null && (isScript(position.url) || deoptimizedInScript);
             });
 
-            const listed = report(run).map(fn => fn.function);
+            const listed = report(run).map(([address]) => address);
             expect(listed.toSorted()).toStrictEqual(expected.toSorted());
         }
     );
 
     it.prop([runs])("orders the script's functions first, and each by its position", run => {
-        const keys = report(run).map(({ position }) => {
-            const { url, line, column } = position as SourcePosition;
+        const keys = report(run).map(([, { position }]) => {
+            const { url, line, column } = position as V8Position;
             return [isScript(url) ? 0 : 1, url, line, column] as const;
         });
 
@@ -514,19 +534,19 @@ describe('reportFunctions', () => {
             const total = (counted: Array<{ count: number }>): number =>
                 counted.reduce((sum, { count }) => sum + count, 0);
 
-            for (const fn of report(run)) {
+            for (const [address, fn] of report(run)) {
                 const compiled = run.trace.turbofan.filter(
-                    compilation => compilation.function === fn.function
+                    compilation => compilation.function === address
                 );
                 const considered = run.trace.turbofan.flatMap(({ candidates }) =>
-                    candidates.filter(candidate => candidate.function === fn.function)
+                    candidates.filter(candidate => candidate.function === address)
                 );
 
                 expect(total(fn.tiers)).toBe(
-                    run.trace.compilations.filter(c => c.function === fn.function).length
+                    run.trace.compilations.filter(c => c.function === address).length
                 );
                 expect(total(fn.deoptimizations)).toBe(
-                    run.trace.deoptimizations.filter(d => d.function === fn.function).length
+                    run.trace.deoptimizations.filter(d => d.function === address).length
                 );
                 expect(total(fn.callees)).toBe(
                     compiled.reduce((sum, { candidates }) => sum + candidates.length, 0)
@@ -550,10 +570,10 @@ describe('reportFunctions with a filter', () => {
     it.prop([runs, filters])(
         'lists the functions whose names, as the report writes them, match the filter, in the same order',
         (run, filter) => {
-            const listed = report(run, filter).map(fn => fn.function);
+            const listed = report(run, filter).map(([address]) => address);
             const matching = report(run)
-                .filter(fn => filter.test(writtenName(fn)))
-                .map(fn => fn.function);
+                .filter(([, fn]) => filter.test(writtenName(fn)))
+                .map(([address]) => address);
 
             expect(listed).toStrictEqual(matching);
         }
@@ -564,11 +584,11 @@ describe('tracedScripts', () => {
     it.prop([runs])('names the script of each position that the report has', run => {
         const scripts = tracedScripts(run.trace, run.logged);
 
-        for (const fn of report(run)) {
+        for (const [, fn] of report(run)) {
             const positions = [
                 fn.position,
-                ...[...fn.callees, ...fn.callers].map(({ value }) => value.other.position),
-                ...fn.deoptimizations.flatMap(({ value }) => value.positions)
+                ...[...fn.callees, ...fn.callers].map(decision => decision.function.position),
+                ...fn.deoptimizations.flatMap(deoptimization => deoptimization.positions)
             ];
             for (const position of positions) {
                 if (position != null) {

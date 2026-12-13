@@ -6,11 +6,16 @@ import type {
     InliningLimits,
     V8Check,
     V8DeoptimizationFailure,
+    V8FunctionReport,
     V8SizeFailure
 } from '#source/core/types';
-import type { SourceMaps } from './source-maps.ts';
-import { originalOf, type FunctionReport } from './v8-report.ts';
-import { plainDeoptimization, plainFunction } from './v8-results.ts';
+import {
+    describedFunction,
+    sameFunctions,
+    Counter,
+    type CollectedFunctions,
+    type FunctionLog
+} from './v8-functions.ts';
 import type { V8Trace } from './v8-trace.ts';
 
 /** The traces of a group's timed rounds */
@@ -26,7 +31,6 @@ export interface CheckOptions {
     maxBytecodeSize: number | undefined;
     /** Whether a script is the benchmark's, as the report tells them */
     isScript: (url: string) => boolean;
-    sourceMaps?: SourceMaps;
 }
 
 /**
@@ -45,17 +49,22 @@ export interface CheckOptions {
  * A script's top level, which isn't inlined, isn't checked for its size.
  * Without the traces of the timed rounds, as on Windows, where the traces
  * can't place them, it doesn't check for deoptimizations, and says so.
+ *
+ * @param listed The functions that the report lists, by their addresses,
+ * as `reportFunctions()` lists them.
+ * @param log What describes the deoptimizations of the timed rounds.
  */
 export function checkFunctions(
-    listed: FunctionReport[],
+    listed: CollectedFunctions,
     timed: TimedGroup[] | undefined,
+    log: FunctionLog,
     options: CheckOptions
 ): V8Check {
     const failures = [
-        ...listed.flatMap(report => sizeFailures(report, options)),
-        ...(timed == null
-            ? []
-            : deoptimizationFailures(listed, timed, options.sourceMaps))
+        ...Array.from(listed.values()).flatMap(report =>
+            sizeFailures(report, options)
+        ),
+        ...(timed == null ? [] : deoptimizationFailures(listed, timed, log))
     ];
 
     return {
@@ -67,7 +76,7 @@ export function checkFunctions(
 }
 
 function sizeFailures(
-    report: FunctionReport,
+    report: V8FunctionReport,
     { limits, maxBytecodeSize, isScript }: CheckOptions
 ): V8SizeFailure[] {
     const { position, bytecodeSize, topLevel, callers, tiers } = report;
@@ -81,20 +90,15 @@ function sizeFailures(
     }
 
     const considered = callers.length > 0;
-    const compiled = tiers.some(({ value }) => value.tier === 'TURBOFAN_JS');
+    const compiled = tiers.some(({ tier }) => tier === 'TURBOFAN_JS');
     const failure = (
         kind: V8SizeFailure['kind'],
         limit: number
     ): V8SizeFailure => ({
         kind,
-        function: plainFunction(report),
+        function: describedFunction(report),
         limit,
-        consideredFor: Array.from(
-            new Map(
-                callers.map(({ value }) => [value.other.function, value.other])
-            ).values(),
-            plainFunction
-        )
+        consideredFor: sameFunctions(callers)
     });
 
     const failures: V8SizeFailure[] = [];
@@ -117,43 +121,31 @@ function sizeFailures(
  * those alike counted together
  */
 function deoptimizationFailures(
-    listed: FunctionReport[],
+    listed: CollectedFunctions,
     timed: TimedGroup[],
-    sourceMaps: SourceMaps | undefined
+    log: FunctionLog
 ): V8DeoptimizationFailure[] {
-    const reports = new Map(listed.map(report => [report.function, report]));
-    const original = originalOf(sourceMaps);
-    const failures = new Map<string, V8DeoptimizationFailure>();
+    const failures = new Counter<Omit<V8DeoptimizationFailure, 'count'>>();
 
     for (const { name, trace } of timed) {
-        for (const deoptimization of trace.deoptimizations) {
-            const report = reports.get(deoptimization.function);
+        for (const traced of trace.deoptimizations) {
+            const report = listed.get(traced.function);
             if (report == null) {
                 continue;
             }
 
-            const failure: V8DeoptimizationFailure = {
-                kind: 'deoptimized',
-                group: name,
-                function: plainFunction(report),
-                deoptimization: plainDeoptimization({
-                    ...deoptimization,
-                    positions: deoptimization.positions.map(original)
-                }),
-                count: 1
-            };
-            const key = JSON.stringify([
-                name,
-                report.function,
-                failure.deoptimization
-            ]);
-            const known = failures.get(key);
-            failures.set(
-                key,
-                known == null ? failure : { ...known, count: known.count + 1 }
+            const deoptimization = log.deoptimization(traced);
+            failures.add(
+                {
+                    kind: 'deoptimized',
+                    group: name,
+                    function: describedFunction(report),
+                    deoptimization
+                },
+                JSON.stringify([name, traced.function, deoptimization])
             );
         }
     }
 
-    return Array.from(failures.values());
+    return failures.counts();
 }
