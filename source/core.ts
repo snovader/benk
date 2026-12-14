@@ -15,6 +15,7 @@ export {
     formatBytes,
     formatGroup,
     formatJson,
+    formatRatio,
     formatTime
 } from './core/report.ts';
 export { rotation } from './core/rotation.ts';

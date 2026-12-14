@@ -974,7 +974,8 @@ function formatRatioCell(ratio: number | null): string {
     return ratio == null ? '–' : `${formatRatio(ratio)}×`;
 }
 
-function formatRatio(ratio: number): string {
+/** A ratio as the table writes it, without its ×, such as `5.08` or `0.52` */
+export function formatRatio(ratio: number): string {
     return toSignificant(ratio);
 }
 
