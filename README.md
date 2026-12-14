@@ -1772,7 +1772,8 @@ npx benk-d8 bench.mjs -- --processes 5
   benk. If they differ, rebuild the script with the version of benk that
   supplies benk-d8. A bundle older than benk-d8 records no calls, and benk-d8
   says to rebuild it. A bundle newer than benk-d8 throws in the second run,
-  before it measures, and benk-d8 says that the run failed.
+  before it measures, and benk-d8 prints d8's error and says that the run
+  failed.
 - After the last run, benk-d8 prints the tables across processes of each call of
   `bench()`, in the calls' order, and writes each call's results where the
   script's `--json` says, with the other processes'. A file then has the last
@@ -1782,6 +1783,13 @@ npx benk-d8 bench.mjs -- --processes 5
 - If the first run fails, benk-d8 exits with d8's code. If another fails,
   measures other groups, or calls `bench()` fewer times, benk-d8 prints an
   error, and exits with 1.
+- d8 prints an uncaught error to stdout, which benk-d8 hides for the runs after
+  the first. If one of them fails, benk-d8 prints the end of its stdout to
+  stderr, before its own error. It keeps the last 16,384 characters, from the
+  start of a line, so what the script printed before the error may show too. A
+  script whose variant threw only in the second of 3 runs, in Homebrew's d8
+  16.0.141.13, had stderr end with d8's error and its stack, and then
+  `benk-d8: Error: Expected run 2 of 3 of bench.mjs in d8 to exit with 0, got 1`.
 
 In one run of `bench.mjs` on the same machine, with Homebrew's d8 15.8.62.9,
 `reduce`'s ratios ranged 4.44–4.50 in 5 processes. benk-d8 took 1.34 s, and d8
