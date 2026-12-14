@@ -173,6 +173,18 @@ async function runFake(mode: string, args: string[]): Promise<CommandRun & { d8R
     });
 }
 
+/**
+ * What benk-d8 told a run of `--processes` that it is, in the first script
+ * that it gave d8 before the benchmark
+ */
+function processRunOf(args: string[]): { file: string; first: boolean } {
+    const assigned = "globalThis[Symbol.for('benk.d8.processRun')] = ";
+    expect(args[0]).toBe('-e');
+    expect(args[1].startsWith(assigned), args[1]).toBe(true);
+
+    return JSON.parse(args[1].slice(assigned.length)) as { file: string; first: boolean };
+}
+
 /** A value of each option of the script's that takes one, which it accepts */
 const VALUES: Record<string, string[]> = {
     rounds: ['6', '31'],
@@ -344,21 +356,23 @@ describe.skipIf(process.platform === 'win32')('benk-d8 with d8 faked', () => {
             const row = lines.find(line => line.startsWith('  other '));
 
             expect(status, stderr).toBe(0);
-            // Each run gets the script's options, but --processes, and a file of its own
-            expect(options.map(({ rounds, processes }) => [rounds, processes])).toStrictEqual([
-                [6, 1],
-                [6, 1],
-                [6, 1]
+            // Each run gets the script's options, but --processes and --json
+            expect(
+                options.map(({ rounds, processes, json }) => [rounds, processes, json])
+            ).toStrictEqual([
+                [6, 1, undefined],
+                [6, 1, undefined],
+                [6, 1, undefined]
             ]);
-            expect(new Set(options.map(({ json }) => json)).size).toBe(3);
-            expect(options.map(({ json }) => json)).not.toContain(path);
-            // The runs after the first are marked before the script, which benk/d8's
-            // bench() reads, so that it doesn't call after there
-            const mark = ['-e', "globalThis[Symbol.for('benk.d8.processRun')] = true"];
-            expect(d8Runs.map(args => args.slice(0, args.indexOf(D8_BUNDLE)))).toStrictEqual([
+            // Each run is told what it is before the script, which benk/d8's bench()
+            // reads: a file of its own to record in, and whether it's the first
+            const marks = d8Runs.map(processRunOf);
+            expect(marks.map(mark => mark.first)).toStrictEqual([true, false, false]);
+            expect(new Set(marks.map(mark => mark.file)).size).toBe(3);
+            expect(d8Runs.map(args => args.slice(2, args.indexOf(D8_BUNDLE)))).toStrictEqual([
                 [],
-                [...mark, '-e', "globalThis[Symbol.for('benk.d8.firstBuild')] = 'head'"],
-                mark
+                ['-e', "globalThis[Symbol.for('benk.d8.firstBuild')] = 'head'"],
+                []
             ]);
             // Only the first run's output shows
             expect(lines.filter(line => line.startsWith('d8 measured'))).toStrictEqual([
@@ -412,15 +426,20 @@ describe.skipIf(process.platform === 'win32')('benk-d8 with d8 faked', () => {
                 '-e',
                 `globalThis[Symbol.for('benk.d8.builds')] = ${JSON.stringify(paths)}`
             ];
-            const later = ['-e', "globalThis[Symbol.for('benk.d8.processRun')] = true"];
             const head = ['-e', "globalThis[Symbol.for('benk.d8.firstBuild')] = 'head'"];
 
             expect(status, stderr).toBe(0);
-            expect(d8Runs.map(args => args.slice(0, args.indexOf(D8_BUNDLE)))).toStrictEqual([
+            expect(d8Runs.map(args => processRunOf(args).first)).toStrictEqual([
+                true,
+                false,
+                false,
+                false
+            ]);
+            expect(d8Runs.map(args => args.slice(2, args.indexOf(D8_BUNDLE)))).toStrictEqual([
                 given,
-                [...later, ...head, ...given],
-                [...later, ...given],
-                [...later, ...head, ...given]
+                [...head, ...given],
+                given,
+                [...head, ...given]
             ]);
             // The script's options name the builds as the command line did
             expect(builds.base).toStrictEqual(paths[0]);
@@ -453,6 +472,70 @@ describe.skipIf(process.platform === 'win32')('benk-d8 with d8 faked', () => {
         expect(result.processes?.runs).toHaveLength(1);
         expect(stderr).toContain('d8 measured other in 100 ns\n');
         expect(stderr).toContain('\npair: 2 processes, by the fastest round\n');
+    });
+
+    it("prints the ratios across processes of each call of bench(), and writes each call's results", async () => {
+        await inDirectory(async directory => {
+            const path = join(directory, 'results.json');
+            const toFile = await runFake('measures-twice', [
+                D8_BUNDLE,
+                '--',
+                '--processes',
+                '3',
+                '--json',
+                path
+            ]);
+            const toStdout = await runFake('measures-twice', [
+                D8_BUNDLE,
+                '--',
+                '--processes',
+                '3',
+                '--json',
+                '-'
+            ]);
+            const written = JSON.parse(await readFile(path, 'utf8')) as RunResult;
+            const lines = toFile.stdout.split('\n');
+
+            expect(toFile.status, toFile.stderr).toBe(0);
+            expect(toFile.d8Runs).toHaveLength(3);
+            // In the order of the calls, after the first run's output
+            expect(lines.filter(line => line.includes(': 3 processes, '))).toStrictEqual([
+                'pair: 3 processes, by the fastest round',
+                'second pair: 3 processes, by the fastest round'
+            ]);
+            expect(lines.indexOf('d8 measured other in 100 ns')).toBeLessThan(
+                lines.indexOf('pair: 3 processes, by the fastest round')
+            );
+            // A file has the last call's results, as each call writes it again
+            expect(written.groups.map(group => group.name)).toStrictEqual(['second pair']);
+            expect(written.processes?.runs).toHaveLength(2);
+            expect(written.processes?.groups[0].variants[1].median).toBeCloseTo(2.2);
+            // And stdout each call's, one after another
+            expect(toStdout.status, toStdout.stderr).toBe(0);
+            const documents = toStdout.stdout
+                .split(/^(?=\{$)/m)
+                .map(text => JSON.parse(text) as RunResult);
+            expect(documents.map(({ groups }) => groups[0].name)).toStrictEqual([
+                'pair',
+                'second pair'
+            ]);
+            expect(documents.map(({ processes }) => processes?.runs.length)).toStrictEqual([2, 2]);
+        });
+    });
+
+    it('throws if a later run calls bench() fewer times than the first, or a run records nothing', async () => {
+        const fewer = await runFake('measures-fewer', [D8_BUNDLE, '--', '--processes', '2']);
+        const none = await runFake('replay', [D8_BUNDLE, '--', '--processes', '2']);
+
+        expect(fewer.status).toBe(1);
+        expect(fewer.stderr.trimEnd()).toBe(
+            `benk-d8: Error: Expected run 2 of 2 of ${D8_BUNDLE} in d8 to call bench() 2 times or more, as the first run has, got 1`
+        );
+        expect(none.status).toBe(1);
+        expect(none.d8Runs).toHaveLength(1);
+        expect(none.stderr.trimEnd()).toBe(
+            `benk-d8: Error: Expected run 1 of 2 of ${D8_BUNDLE} in d8 to record results of schema 8, got none: rebuild the script with the same version of benk as benk-d8, whose bench() records each of its calls`
+        );
     });
 
     it('reports on V8 after the ratios across processes, from a traced run without --processes', async () => {
@@ -627,7 +710,8 @@ describe.runIf(version)('benk-d8 in d8', () => {
         ]);
 
         expect(status).toBe(1);
-        expect(stderr).toContain('write result schema 8, got 3: rebuild the script');
+        // The fixture's bundle has a bench() that records no calls for benk-d8
+        expect(stderr).toContain('record results of schema 8, got none: rebuild the script');
         expect(stdout).toBe('');
     });
 
@@ -837,6 +921,45 @@ describe.runIf(version)('benk-d8 in d8', () => {
             ]);
             expect(lines.indexOf('after: no processes')).toBeLessThan(
                 lines.indexOf('calls: 3 processes, by the fastest round')
+            );
+        });
+    });
+
+    it('prints the ratios across processes of each call of bench() in a script, and writes each', async () => {
+        await inDirectory(async directory => {
+            const script = await writeScript(
+                directory,
+                'twice',
+                `
+                import { bench } from '@snovader/benk/d8';
+                await bench([{ name: 'first', variants: [{ name: 'one', run: () => 1 }] }]);
+                await bench([{ name: 'second', variants: [{ name: 'two', run: () => 2 }] }]);
+            `
+            );
+
+            const { status, stdout, stderr } = await runCommand([
+                '--module',
+                script,
+                '--',
+                ...QUICK,
+                '--processes',
+                '2',
+                '--json',
+                '-'
+            ]);
+            const results = stdout.split(/^(?=\{$)/m).map(text => JSON.parse(text) as RunResult);
+            const lines = stderr.split('\n');
+
+            expect(status, stderr).toBe(0);
+            expect(results.map(({ groups }) => groups[0].name)).toStrictEqual(['first', 'second']);
+            expect(results.map(({ processes }) => processes?.runs.length)).toStrictEqual([1, 1]);
+            expect(
+                results.map(({ processes }) => processes?.groups[0].variants[0].name)
+            ).toStrictEqual(['one', 'two']);
+            // Each call's table across processes, after the first run's tables
+            expect(lines.filter(line => line.includes(': 2 processes, '))).toHaveLength(2);
+            expect(lines.findLastIndex(line => line.startsWith('second'))).toBeGreaterThan(
+                lines.findIndex(line => line.startsWith('first: 2 processes, '))
             );
         });
     });
