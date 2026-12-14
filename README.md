@@ -2462,13 +2462,15 @@ A group's rounds are a `RecordedGroup`:
 Every variant has the same rounds, in the same order, so that its sample of a
 round pairs with the reference's sample of the round. benk checks their shape,
 and throws a `TypeError` for a group without variants, with two of the same
-name, or with an A/A copy first, and a `RangeError` for a variant without
-rounds, with more or fewer than the first, with a time that's negative or not
-finite, with a position past the variants, or with repetitions that aren't a
-positive integer. It can't check how they were timed: the order of each round,
-the timer loops, the calibration and the A/A copy are the harness's. Rotate the
-order as `rotation()` does, so that each variant takes each position equally
-often, and give each variant a timer loop of its own.
+name, with an A/A copy first, or with more than one A/A copy, and a `RangeError`
+for a variant without rounds, with more or fewer than the first, with a time
+that's negative or not finite, with a position past the variants, or with
+repetitions that aren't a positive integer. A time or a position that's null or
+missing is an error too, as JSON writes `NaN` and `Infinity` as `null`. It can't
+check how they were timed: the order of each round, the timer loops, the
+calibration and the A/A copy are the harness's. Rotate the order as `rotation()`
+does, so that each variant takes each position equally often, and give each
+variant a timer loop of its own.
 
 This script, `report.ts`, prints the table of a harness's group, and its ratios
 in two processes, as a harness might have written them:

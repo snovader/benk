@@ -68,8 +68,8 @@ export function groupsAcrossProcesses(
     if (first == null) {
         throw new Error('Expected the groups of one process or more');
     }
-    for (const [i, groups] of processes.entries()) {
-        checkGroups(first, groups, i + 1);
+    for (let i = 1; i < processes.length; i++) {
+        checkGroups(first, processes[i], i + 1);
     }
 
     return first.map((_, i) =>

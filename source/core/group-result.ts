@@ -119,8 +119,8 @@ function variantResult(
  * the rounds' shape, but not how they were timed: their order, the A/A copy
  * and the calibration are the harness's.
  *
- * @throws {TypeError} If the group has no variants, two of the same name, or
- * an A/A copy first.
+ * @throws {TypeError} If the group has no variants, two of the same name, an
+ * A/A copy first, or more than one A/A copy.
  * @throws {RangeError} If a variant has no rounds, or other rounds than the
  * first, a sample that isn't a finite time of 0 or more, a position that
  * isn't an index of the variants, or repetitions that aren't a positive
@@ -162,8 +162,8 @@ function roleOf({ aa }: RecordedVariant, index: number): Role {
 }
 
 /**
- * Checks that the group has variants, of different names, and that the
- * first isn't an A/A copy
+ * Checks that the group has variants, of different names, that the first
+ * isn't an A/A copy, and that no more than one is
  *
  * @throws {TypeError} If it doesn't.
  */
@@ -179,6 +179,7 @@ function checkVariants({ name, variants }: RecordedGroup): void {
     }
 
     const names = new Set<string>();
+    let aa: RecordedVariant | null = null;
     for (const variant of variants) {
         if (names.has(variant.name)) {
             throw new TypeError(
@@ -186,6 +187,17 @@ function checkVariants({ name, variants }: RecordedGroup): void {
             );
         }
         names.add(variant.name);
+
+        // The report and the comparison of builds read only the first A/A
+        // copy, as `measureGroup()` makes one
+        if (variant.aa && aa != null) {
+            throw new TypeError(
+                `Expected group "${name}" to have one A/A copy or none, got "${aa.name}" and "${variant.name}"`
+            );
+        }
+        if (variant.aa) {
+            aa = variant;
+        }
     }
 }
 
@@ -217,18 +229,22 @@ function checkRounds(
         );
     }
 
-    const sample = samples.find(time => !(Number.isFinite(time) && time >= 0));
-    if (sample != null) {
+    // By index rather than by value, as JSON writes NaN and Infinity as null,
+    // and an array's hole reads as undefined, which are bad values too
+    const sample = samples.findIndex(
+        time => !(Number.isFinite(time) && time >= 0)
+    );
+    if (sample !== -1) {
         throw new RangeError(
-            `Expected the samples of ${of} to be finite times of 0 or more, got ${sample}`
+            `Expected the samples of ${of} to be finite times of 0 or more, got ${samples[sample]}`
         );
     }
-    const position = positions.find(
+    const position = positions.findIndex(
         index => !(Number.isInteger(index) && index >= 0 && index < count)
     );
-    if (position != null) {
+    if (position !== -1) {
         throw new RangeError(
-            `Expected the positions of ${of} to be integers from 0 to ${count - 1}, got ${position}`
+            `Expected the positions of ${of} to be integers from 0 to ${count - 1}, got ${positions[position]}`
         );
     }
 }

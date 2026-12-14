@@ -54,6 +54,12 @@ function pair(rounds: number, other: Partial<RecordedVariant> = {}): RecordedGro
     };
 }
 
+/** A group as JSON gives it back, which writes NaN and Infinity as null */
+function parsed(group: RecordedGroup): RecordedGroup {
+    // oxlint-disable-next-line unicorn/prefer-structured-clone -- structuredClone() keeps NaN, which JSON writes as null
+    return JSON.parse(JSON.stringify(group)) as RecordedGroup;
+}
+
 describe('groupResultOf', () => {
     it.prop([
         fc.array(fc.integer({ min: 5, max: 3000 }), { minLength: 1, maxLength: 4 }),
@@ -116,6 +122,14 @@ describe('groupResultOf', () => {
         expect(() => groupResultOf({ name: 'pair', variants: [{ ...a, aa: true }, b] })).toThrow(
             TypeError
         );
+        expect(() =>
+            groupResultOf({
+                name: 'pair',
+                variants: [a, { ...b, aa: true }, { ...b, name: 'c', aa: true }]
+            })
+        ).toThrow(
+            new TypeError('Expected group "pair" to have one A/A copy or none, got "b" and "c"')
+        );
     });
 
     it.each([
@@ -136,9 +150,29 @@ describe('groupResultOf', () => {
             'Expected the samples of variant "b" of group "pair" to be finite times of 0 or more, got NaN'
         ],
         [
+            'a time that JSON wrote as null',
+            parsed(pair(8, { samples: [100, 100, 100, 100, 100, 100, 100, Number.NaN] })),
+            'Expected the samples of variant "b" of group "pair" to be finite times of 0 or more, got null'
+        ],
+        [
+            'a missing time',
+            pair(8, { samples: new Array<number>(8).fill(100, 0, 7) }),
+            'Expected the samples of variant "b" of group "pair" to be finite times of 0 or more, got undefined'
+        ],
+        [
             'a position past the variants',
             pair(8, { positions: [0, 1, 2, 0, 1, 0, 1, 0] }),
             'Expected the positions of variant "b" of group "pair" to be integers from 0 to 1, got 2'
+        ],
+        [
+            'a position that JSON wrote as null',
+            parsed(pair(8, { positions: [0, 1, 0, 1, 0, 1, 0, Number.NaN] })),
+            'Expected the positions of variant "b" of group "pair" to be integers from 0 to 1, got null'
+        ],
+        [
+            'a missing position',
+            pair(8, { positions: new Array<number>(8).fill(0, 0, 7) }),
+            'Expected the positions of variant "b" of group "pair" to be integers from 0 to 1, got undefined'
         ],
         [
             'repetitions that are not a positive integer',
