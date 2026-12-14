@@ -24,6 +24,9 @@
 // - `fails-once`: its first traced run exits with 1 before it measures, as
 //   a file `failed` beside the counter says. The first call's error goes to
 //   `error` beside the counter, and the script carries on.
+// - `switches`: the first call's `after`, which the traced run doesn't
+//   call, sets `TRACED_CALLS_SUM` to `replacement`, which has the later
+//   calls' `sum` variant call `replacement()` in place of `sum()`.
 import { appendFileSync, existsSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { bench, type Group, type RunResult } from '@snovader/benk';
@@ -50,6 +53,16 @@ function sum(numbers: number[]): number {
     return total;
 }
 
+/** The sum by another loop, which `switches` selects */
+function replacement(numbers: number[]): number {
+    let total = 0;
+    for (const number of numbers) {
+        total += number;
+    }
+
+    return total;
+}
+
 /** The largest of numbers that aren't negative, which stays an integer */
 function largest(numbers: number[]): number {
     let found = 0;
@@ -61,10 +74,13 @@ function largest(numbers: number[]): number {
 }
 
 function group(name: string): Group {
+    const sumOf =
+        process.env.TRACED_CALLS_SUM === 'replacement' ? replacement : sum;
+
     return {
         name,
         variants: [
-            { name: 'sum', run: () => sum(values) },
+            { name: 'sum', run: () => sumOf(values) },
             { name: 'largest', run: () => largest(values) }
         ]
     };
@@ -72,7 +88,15 @@ function group(name: string): Group {
 
 const args = process.argv.slice(2);
 const calls = [
-    () => bench([group('whole')]),
+    () =>
+        bench([group('whole')], {
+            after:
+                mode === 'switches'
+                    ? () => {
+                          process.env.TRACED_CALLS_SUM = 'replacement';
+                      }
+                    : undefined
+        }),
     () => bench([group('sums')], { args: [...args, '--v8-filter', '^sum$'] }),
     () =>
         bench([group('checked')], {

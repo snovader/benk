@@ -487,10 +487,20 @@ export function tracedRunOf(
 /**
  * What a traced run in Node runs, which tells it from another: the flags
  * that this process was started with, which the run starts with too, the
- * script and its arguments
+ * script and its arguments, and the working directory and environment that
+ * the run inherits as `runChild()` starts it. A script that changes either
+ * between its calls, as an `after` that sets a variable that selects the
+ * next call's implementation, gets a traced run of what it changed, as each
+ * call ran one before the runs were shared.
  */
 function tracedRunKey(script: string, args: string[]): string {
-    return JSON.stringify([process.execArgv, script, args]);
+    return JSON.stringify([
+        process.execArgv,
+        script,
+        args,
+        process.cwd(),
+        process.env
+    ]);
 }
 
 /**

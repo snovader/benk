@@ -489,6 +489,23 @@ describe('--v8-report', () => {
         expectEachVariantTraced(results.slice(1));
     });
 
+    it('runs the script again for a later call after the environment changed, which the traced run inherits', async () => {
+        const { code, stderr, runs, results } = await runTracedCalls('switches');
+
+        expect(code, stderr).toBe(0);
+        expect(runs).toStrictEqual(['first', 'traced', 'traced']);
+        expectEachVariantTraced(results);
+
+        // The first call's `after` selected `replacement()` for the later calls
+        const [whole, , checked] = results.map(result =>
+            expectPresent(result.v8Report).functions.map(fn => fn.name)
+        );
+        expect(whole).toContain('sum');
+        expect(whole).not.toContain('replacement');
+        expect(checked).toContain('replacement');
+        expect(checked).not.toContain('sum');
+    });
+
     it("runs the script once with V8's traces for a single call", async () => {
         const { code, stderr, runs, results } = await runTracedCalls('one');
 
