@@ -477,6 +477,50 @@ describe('--v8-check', () => {
         );
     });
 
+    it("doesn't check deoptimizations of overlapping calls, and says why, in the JSON and the text", async () => {
+        const { code, lines, stderr } = await runProcesses(['--v8-check', '--json', '-'], {
+            PROCESSES_OVERLAP: '1'
+        });
+        // The script prints its run's number first, and each call writes its JSON
+        const results = lines
+            .slice(1)
+            .join('\n')
+            .trimEnd()
+            .split(/\n(?=\{)/)
+            .map(text => JSON.parse(text) as RunResult);
+        // Windows buffers V8's traces, which places no call's traces
+        const unchecked =
+            process.platform === 'win32'
+                ? "  Deoptimizations weren't checked: V8's traces reached stdout in chunks of the C runtime's buffer, as Node buffers it on Windows, so the timed rounds can't be placed among them."
+                : "  Deoptimizations weren't checked: this call of bench() measured while another call of it did, and V8's traces don't say which call a deoptimization was in, so the timed rounds can't be placed among them.";
+
+        expect(code, stderr).toBe(0);
+        expect(results.map(result => result.groups[0].name).toSorted()).toStrictEqual([
+            'crossing',
+            'pairs'
+        ]);
+        for (const { groups, v8Report } of results) {
+            expect(v8Report?.check).toStrictEqual({
+                passed: true,
+                deoptimizationsChecked: false,
+                maxBytecodeSize: null,
+                failures: []
+            });
+            const timed = groups.flatMap(group =>
+                group.variants.flatMap(({ v8 }) =>
+                    expectPresent(v8).deoptimizations.map(deoptimization => deoptimization.timed)
+                )
+            );
+            expect(timed).toStrictEqual(timed.map(() => null));
+        }
+        // With --json -, the tables and the report go to stderr
+        expect(
+            stderr
+                .split(/\r?\n/)
+                .filter(line => line.startsWith("  Deoptimizations weren't checked"))
+        ).toStrictEqual([unchecked, unchecked]);
+    });
+
     it('writes the report into the JSON, with what V8 did with each variant', async () => {
         const directory = await mkdtemp(join(tmpdir(), 'benk-'));
         try {

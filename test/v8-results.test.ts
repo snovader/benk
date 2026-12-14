@@ -6,12 +6,19 @@ import { fc, it } from 'hypotes/fast-check';
 import {
     measureGroups,
     type GroupResult,
+    type V8Check,
     type V8VariantDeoptimization,
     type VariantV8
 } from '@snovader/benk';
 import { functionPositions } from '#source/node/function-positions';
-import { readTracedOutput, type TracedGroup } from '#source/node/traced-markers';
-import { checkFunctions } from '#source/node/v8-check';
+import {
+    readTracedOutput,
+    type MarkedOutput,
+    type Marker,
+    type TracedBench,
+    type TracedGroup
+} from '#source/node/traced-markers';
+import { checkFunctions, timedGroups } from '#source/node/v8-check';
 import { FunctionLog, type CollectedFunctions } from '#source/node/v8-functions';
 import { parseInliningLimits, readInliningLimits } from '#source/node/v8-limits';
 import { formatCheck, formatLimits, formatVariants, isScriptUrl } from '#source/node/v8-report';
@@ -100,7 +107,11 @@ function variantsOf(
     groups: TracedGroup[] = tracedGroups()
 ): Map<string, VariantV8 | null> {
     const { trace, logged } = traced(version);
-    const [variants] = variantsV8(results, { trace, timed: [], groups }, new FunctionLog(logged));
+    const [variants] = variantsV8(
+        results,
+        { trace, timed: [], unplaced: null, groups },
+        new FunctionLog(logged)
+    );
 
     return new Map(results[0].variants.map(({ name }, i) => [name, variants[i]]));
 }
@@ -387,6 +398,377 @@ describe('readTracedOutput', () => {
     });
 });
 
+describe('overlapping calls of bench()', () => {
+    const output = fixture('26.13.0', 'trace.txt');
+    const lines = output.split('\n');
+    const read = (text: string, inOrder = true): MarkedOutput => readTracedOutput(text, inOrder);
+    const log = new FunctionLog(traced('26.13.0').logged);
+    const reports = listedFunctions(traced('26.13.0'));
+    // Where a marker can be: before a compilation or a deoptimization starts
+    const between = lines.flatMap((line, i) =>
+        line.startsWith('[compiling method') || line.startsWith('[bailout (') ? [i] : []
+    );
+    // The one deoptimization of mix, a listed function, and the line after it
+    const mix = lines.findIndex(
+        line => line.startsWith('[bailout (') && line.includes('<JSFunction mix ')
+    );
+    const afterMix = expectPresent(between.find(i => i > mix));
+    // The line before the output's last line break
+    const END = lines.length - 1;
+
+    /** Each call's groups, which only the first call's name as the results do */
+    const groupsOf = (call: number): TracedGroup[] =>
+        call === 0 ? tracedGroups() : tracedGroups({ name: `sums of call ${call}` });
+
+    const start = (bench: number): Marker => ({ bench, event: 'start' });
+    const timed = (bench: number, group = 0): Marker => ({ bench, event: 'timed', group });
+    const done = (bench: number, group = 0): Marker => ({ bench, event: 'done', group });
+    const end = (bench: number): Marker => ({ bench, event: 'end' });
+    const variants = (bench: number, groups = groupsOf(bench)): Marker => ({
+        bench,
+        event: 'variants',
+        groups
+    });
+
+    /** The fixture's trace with each marker before the line at its index, in order */
+    const placedAt = (placed: Array<[at: number, marker: Marker]>): string => {
+        const byLine = Map.groupBy(placed, ([at]) => at);
+        const marked = lines.flatMap((line, i) => [
+            ...(byLine.get(i) ?? []).map(
+                ([, marker]) => `benk-traced-run ${JSON.stringify(marker)}`
+            ),
+            line
+        ]);
+
+        return marked.join('\n');
+    };
+    const traceOf = (from: number, to: number): V8Trace =>
+        parseTrace(lines.slice(from, to).join('\n'));
+
+    /** The check of a call, by its timed rounds, as `--v8-check` checks it */
+    const checkOf = (bench: TracedBench, maxInlinedBytecodeSize = 460): V8Check =>
+        checkFunctions(reports, timedGroups(results, bench), log, {
+            limits: { ...LIMITS, maxInlinedBytecodeSize },
+            maxBytecodeSize: undefined,
+            isScript
+        });
+
+    /** What a call's markers can't place, as the calls overlapped */
+    const expectOverlapped = (marked: MarkedOutput, call: number): void => {
+        const bench = expectPresent(marked.benches.get(call), `Expected call ${call}`);
+
+        expect(bench.trace, `the trace of call ${call}`).toStrictEqual(marked.trace);
+        expect(bench.timed, `the timed rounds of call ${call}`).toBeUndefined();
+        expect(bench.unplaced).toBe('overlapped');
+        expect(bench.groups).toStrictEqual(groupsOf(call));
+    };
+
+    it.each([
+        [
+            'the earlier one ends first',
+            [
+                [0, start(0)],
+                [0, start(1)],
+                [mix, timed(0)],
+                [afterMix, done(0)],
+                [afterMix, end(0)],
+                [END, end(1)]
+            ]
+        ],
+        [
+            'the later one ends first',
+            [
+                [0, start(0)],
+                [0, start(1)],
+                [mix, timed(0)],
+                [afterMix, done(0)],
+                [afterMix, end(1)],
+                [END, end(0)]
+            ]
+        ],
+        [
+            'the later one ends before the earlier one times its rounds',
+            [
+                [0, start(0)],
+                [0, start(1)],
+                [between[2], end(1)],
+                [mix, timed(0)],
+                [afterMix, done(0)],
+                [afterMix, end(0)]
+            ]
+        ]
+    ] satisfies Array<[string, Array<[number, Marker]>]>)(
+        "places neither call's traces where %s, with each event once",
+        (_, placed) => {
+            const marked = read(placedAt([...placed, [END, variants(0)], [END, variants(1)]]));
+
+            expect(marked.trace).toStrictEqual(parseTrace(output));
+            expectOverlapped(marked, 0);
+            expectOverlapped(marked, 1);
+            // mix deoptimized in the first call's timed rounds, which no call is checked for
+            for (const call of [0, 1]) {
+                const check = checkOf(expectPresent(marked.benches.get(call)));
+                expect(check.deoptimizationsChecked).toBe(false);
+                expect(check.failures.map(failure => failure.kind)).toStrictEqual(['over budget']);
+            }
+        }
+    );
+
+    it('checks an isolated call after a chain of overlaps by its own timed rounds, with repeated group indices', () => {
+        // Calls 0 and 2 overlap only call 1. Call 2's variants come in call 3.
+        const [s1, t0, d0, s1b, e0, t1, d1, s2, e1, e2, s3] = between.slice(1, 12);
+        expect(s3).toBeLessThan(mix);
+        // A compilation after mix's deoptimization, alone between two markers
+        const compiling = expectPresent(
+            between.find(i => i > afterMix && lines[i].startsWith('[compiling method'))
+        );
+        const afterCompiling = expectPresent(between.find(i => i > compiling));
+        const marked = read(
+            placedAt([
+                [s1, start(0)],
+                [t0, timed(0)],
+                [d0, done(0)],
+                [s1b, start(1)],
+                [e0, end(0)],
+                [e0, variants(0)],
+                [t1, timed(1)],
+                [d1, done(1)],
+                [s2, start(2)],
+                [s2, timed(2)],
+                [e1, end(1)],
+                [e1, variants(1)],
+                [e1, done(2)],
+                [e2, end(2)],
+                [s3, start(3)],
+                [s3, variants(2)],
+                [mix, timed(3)],
+                [afterMix, done(3)],
+                [afterMix, end(3)],
+                [afterMix, variants(3)],
+                [compiling, start(4)],
+                [compiling, timed(4)],
+                [afterCompiling, done(4)],
+                [afterCompiling, end(4)],
+                [END, variants(4)]
+            ])
+        );
+
+        expect(marked.trace).toStrictEqual(parseTrace(output));
+        for (const call of [0, 1, 2]) {
+            expectOverlapped(marked, call);
+        }
+
+        const third = expectPresent(marked.benches.get(3));
+        expect(third.unplaced).toBeNull();
+        expect(third.trace).toStrictEqual(traceOf(s3, afterMix));
+        expect(third.timed).toStrictEqual([traceOf(mix, afterMix)]);
+        expect(third.groups).toStrictEqual(groupsOf(3));
+        const thirdCheck = checkOf(third);
+        expect(thirdCheck.deoptimizationsChecked).toBe(true);
+        expect(
+            thirdCheck.failures.map(failure =>
+                failure.kind === 'deoptimized'
+                    ? [failure.kind, failure.group, failure.function.name, failure.count]
+                    : [failure.kind]
+            )
+        ).toStrictEqual([['over budget'], ['deoptimized', 'sums', 'mix', 1]]);
+
+        // Without a deoptimization in its timed rounds, it's checked, and passes
+        const fourth = expectPresent(marked.benches.get(4));
+        expect(fourth.unplaced).toBeNull();
+        expect(fourth.timed).toStrictEqual([traceOf(compiling, afterCompiling)]);
+        expect(fourth.timed?.[0].deoptimizations).toStrictEqual([]);
+        expect(fourth.timed?.[0].compilations).toHaveLength(1);
+        const fourthCheck = checkOf(fourth, 1000);
+        expect(fourthCheck).toStrictEqual({
+            passed: true,
+            deoptimizationsChecked: true,
+            maxBytecodeSize: null,
+            failures: []
+        });
+        expect(formatCheck(fourthCheck, REPOSITORY, fourth.unplaced)).toStrictEqual([
+            '',
+            "V8 check passed: no hot function of the report is over Turbofan's limit, and none deoptimized in the timed rounds."
+        ]);
+    });
+
+    /** The markers of calls with each number of groups, in an order that the picks interleave */
+    const interleaved = (groupCounts: number[], picks: Iterator<number>): Marker[] => {
+        const queues = groupCounts.map((count, bench) => [
+            start(bench),
+            ...Array.from({ length: count }, (__, group) => [
+                timed(bench, group),
+                done(bench, group)
+            ]).flat(),
+            end(bench),
+            variants(bench, [])
+        ]);
+        const markers: Marker[] = [];
+        for (let left = queues.filter(queue => queue.length > 0); left.length > 0;) {
+            const queue = left[expectPresent(picks.next().value) % left.length];
+            markers.push(expectPresent(queue.shift()));
+            left = queues.filter(queue => queue.length > 0);
+        }
+
+        return markers;
+    };
+    const schedules = fc
+        .tuple(
+            fc.array(fc.integer({ min: 1, max: 2 }), { minLength: 1, maxLength: 4 }),
+            fc.infiniteStream(fc.nat())
+        )
+        .map(([groupCounts, picks]) => interleaved(groupCounts, picks))
+        .chain(markers =>
+            fc.tuple(
+                fc.constant(markers),
+                fc
+                    .uniqueArray(fc.constantFrom(...between), {
+                        minLength: markers.length,
+                        maxLength: markers.length
+                    })
+                    .map(chosen => chosen.toSorted((a, b) => a - b))
+            )
+        );
+
+    it.prop([schedules])(
+        "places a call's traces only where no other call's measuring overlaps it",
+        ([markers, at]) => {
+            const marked = read(placedAt(markers.map((marker, i) => [at[i], marker])));
+            const indexOf = (bench: number, event: Marker['event'], group?: number): number =>
+                markers.findIndex(
+                    marker =>
+                        marker.bench === bench &&
+                        marker.event === event &&
+                        (group == null || ('group' in marker && marker.group === group))
+                );
+            // Each call's interval, from its start to its end, by the markers' indices
+            const intervals = new Map(
+                markers
+                    .filter(marker => marker.event === 'start')
+                    .map(({ bench }) => [bench, [indexOf(bench, 'start'), indexOf(bench, 'end')]])
+            );
+
+            expect(marked.trace).toStrictEqual(parseTrace(output));
+            const byNumber = (a: number, b: number): number => a - b;
+            expect(Array.from(marked.benches.keys()).toSorted(byNumber)).toStrictEqual(
+                Array.from(intervals.keys()).toSorted(byNumber)
+            );
+            for (const [bench, [from, to]] of intervals) {
+                const call = expectPresent(marked.benches.get(bench));
+                const overlapped = Array.from(intervals).some(
+                    ([other, [otherFrom, otherTo]]) =>
+                        other !== bench && otherFrom < to && from < otherTo
+                );
+                expect(call.groups).toStrictEqual([]);
+                if (overlapped) {
+                    expect(call.unplaced).toBe('overlapped');
+                    expect(call.trace).toStrictEqual(marked.trace);
+                    expect(call.timed).toBeUndefined();
+                    continue;
+                }
+
+                const groups = markers.filter(m => m.bench === bench && m.event === 'timed').length;
+                expect(call.unplaced).toBeNull();
+                expect(call.trace).toStrictEqual(traceOf(at[from], at[to]));
+                expect(call.timed).toStrictEqual(
+                    Array.from({ length: groups }, (__, group) =>
+                        traceOf(
+                            at[indexOf(bench, 'timed', group)],
+                            at[indexOf(bench, 'done', group)]
+                        )
+                    )
+                );
+            }
+        }
+    );
+
+    /** Two overlapping calls, with mix's deoptimization in the first's timed rounds */
+    const overlapping = placedAt([
+        [0, start(0)],
+        [0, start(1)],
+        [mix, timed(0)],
+        [afterMix, done(0)],
+        [afterMix, end(0)],
+        [afterMix, variants(0)],
+        [END, end(1)],
+        [END, variants(1)]
+    ]);
+
+    it("writes an overlapping call's check and variants as unchecked, and still fails a size", () => {
+        const bench = expectPresent(read(overlapping).benches.get(0));
+        const check = checkOf(bench);
+        const [v8] = variantsV8(results, bench, log);
+        // As the results' JSON writes them, where a null stays, and undefined doesn't
+        // oxlint-disable-next-line unicorn/prefer-structured-clone -- The test is of what JSON writes
+        const json = JSON.parse(JSON.stringify({ check, v8 })) as {
+            check: V8Check;
+            v8: VariantV8[];
+        };
+
+        expect(json.check).toStrictEqual({
+            passed: false,
+            deoptimizationsChecked: false,
+            maxBytecodeSize: null,
+            failures: check.failures
+        });
+        expect(json.check.failures.map(failure => failure.kind)).toStrictEqual(['over budget']);
+        const deoptimizations = json.v8.flatMap(variant => variant.deoptimizations);
+        expect(deoptimizations.length).toBeGreaterThan(0);
+        expect(deoptimizations.map(deoptimization => deoptimization.timed)).toStrictEqual(
+            deoptimizations.map(() => null)
+        );
+
+        expect(formatCheck(check, REPOSITORY, bench.unplaced)).toStrictEqual([
+            '',
+            'V8 check failed:',
+            `  mix ${BENCH}:23:13, 874 B of bytecode, over Turbofan's 460 B, and considered for inlining into mixAll ${BENCH}:64:16`,
+            "  Deoptimizations weren't checked: this call of bench() measured while another call of it did, and V8's traces don't say which call a deoptimization was in, so the timed rounds can't be placed among them."
+        ]);
+        const group: GroupResult = {
+            ...results[0],
+            variants: results[0].variants.map((variant, i) => ({ ...variant, v8: v8[i] }))
+        };
+        expect(
+            formatVariants([group], { directory: REPOSITORY, isScript }).some(line =>
+                line.includes('in the timed rounds')
+            )
+        ).toBe(false);
+    });
+
+    it('says that the buffered traces, rather than the overlap, kept the markers out of order', () => {
+        const marked = read(overlapping, false);
+
+        expect(marked.trace).toStrictEqual(parseTrace(output));
+        for (const call of [0, 1]) {
+            const bench = expectPresent(marked.benches.get(call));
+            expect(bench.trace).toStrictEqual(marked.trace);
+            expect(bench.timed).toBeUndefined();
+            expect(bench.unplaced).toBe('buffered');
+            expect(bench.groups).toStrictEqual(groupsOf(call));
+            expect(formatCheck(checkOf(bench, 1000), REPOSITORY, bench.unplaced)).toStrictEqual([
+                '',
+                "V8 check passed: no hot function of the report is over Turbofan's limit.",
+                "  Deoptimizations weren't checked: V8's traces reached stdout in chunks of the C runtime's buffer, as Node buffers it on Windows, so the timed rounds can't be placed among them."
+            ]);
+        }
+    });
+
+    it("says that the traced run didn't mark a call that it has no markers of", () => {
+        const check = checkFunctions(reports, timedGroups(results, undefined), log, {
+            limits: { ...LIMITS, maxInlinedBytecodeSize: 1000 },
+            maxBytecodeSize: undefined,
+            isScript
+        });
+
+        expect(check.deoptimizationsChecked).toBe(false);
+        expect(formatCheck(check, REPOSITORY, 'unmarked')).toStrictEqual([
+            '',
+            "V8 check passed: no hot function of the report is over Turbofan's limit.",
+            "  Deoptimizations weren't checked: the traced run has no markers of this call of bench(), so the timed rounds can't be placed among V8's traces."
+        ]);
+    });
+});
+
 describe('checkFunctions', () => {
     const listed = (
         version: string,
@@ -447,7 +829,9 @@ describe('checkFunctions', () => {
 
         expect(check.deoptimizationsChecked).toBe(false);
         expect(check.failures.map(failure => failure.kind)).toStrictEqual(['over budget']);
-        expect(formatCheck({ ...check, passed: true, failures: [] }, REPOSITORY)).toStrictEqual([
+        expect(
+            formatCheck({ ...check, passed: true, failures: [] }, REPOSITORY, 'buffered')
+        ).toStrictEqual([
             '',
             "V8 check passed: no hot function of the report is over Turbofan's limit.",
             "  Deoptimizations weren't checked: V8's traces reached stdout in chunks of the C runtime's buffer, as Node buffers it on Windows, so the timed rounds can't be placed among them."
@@ -607,7 +991,7 @@ describe('checkFunctions', () => {
             }
         );
 
-        expect(formatCheck(check, REPOSITORY)).toStrictEqual([
+        expect(formatCheck(check, REPOSITORY, null)).toStrictEqual([
             '',
             'V8 check failed:',
             `  mix ${BENCH}:23:13, 874 B of bytecode, over Turbofan's 460 B, and considered for inlining into mixAll ${BENCH}:64:16`,
@@ -616,7 +1000,8 @@ describe('checkFunctions', () => {
         expect(
             formatCheck(
                 { passed: true, deoptimizationsChecked: true, maxBytecodeSize: 400, failures: [] },
-                REPOSITORY
+                REPOSITORY,
+                null
             )
         ).toStrictEqual([
             '',

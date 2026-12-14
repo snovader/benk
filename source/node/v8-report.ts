@@ -23,6 +23,7 @@ import type {
     VariantResult
 } from '#source/core/types';
 import type { SourceMaps } from './source-maps.ts';
+import type { Unplaced } from './traced-markers.ts';
 import type { CollectedFunctions } from './v8-functions.ts';
 import type {
     Compilation,
@@ -298,15 +299,38 @@ export function formatLimits(limits: InliningLimits | null): string {
 }
 
 /**
- * The lines of the check: whether it passed, and each failure, and that it
- * didn't check for deoptimizations, where it didn't
+ * Why the check didn't check for deoptimizations: why the markers don't
+ * place the call's traces, or `unmarked` where the traced run has none of
+ * the call
  */
-export function formatCheck(check: V8Check, directory: string): string[] {
-    const unchecked = check.deoptimizationsChecked
-        ? []
-        : [
-              "  Deoptimizations weren't checked: V8's traces reached stdout in chunks of the C runtime's buffer, as Node buffers it on Windows, so the timed rounds can't be placed among them."
-          ];
+export type Unchecked = Unplaced | 'unmarked';
+
+/** What the check's line says of each reason it didn't check for deoptimizations */
+const UNCHECKED: Record<Unchecked, string> = {
+    buffered:
+        "V8's traces reached stdout in chunks of the C runtime's buffer, as Node buffers it on Windows, so the timed rounds can't be placed among them",
+    overlapped:
+        "this call of bench() measured while another call of it did, and V8's traces don't say which call a deoptimization was in, so the timed rounds can't be placed among them",
+    unmarked:
+        "the traced run has no markers of this call of bench(), so the timed rounds can't be placed among V8's traces"
+};
+
+/**
+ * The lines of the check: whether it passed, and each failure, and that it
+ * didn't check for deoptimizations, and why, where it didn't
+ *
+ * @param unchecked Why it didn't check for deoptimizations, or null where
+ * it did.
+ */
+export function formatCheck(
+    check: V8Check,
+    directory: string,
+    unchecked: Unchecked | null
+): string[] {
+    const notChecked =
+        check.deoptimizationsChecked || unchecked == null
+            ? []
+            : [`  Deoptimizations weren't checked: ${UNCHECKED[unchecked]}.`];
     if (check.passed) {
         const user =
             check.maxBytecodeSize == null
@@ -318,7 +342,7 @@ export function formatCheck(check: V8Check, directory: string): string[] {
         return [
             '',
             `V8 check passed: no hot function of the report is over Turbofan's limit${user}${deoptimized}.`,
-            ...unchecked
+            ...notChecked
         ];
     }
 
@@ -331,7 +355,7 @@ export function formatCheck(check: V8Check, directory: string): string[] {
                 count: failure.kind === 'deoptimized' ? failure.count : 1
             }))
         ),
-        ...unchecked
+        ...notChecked
     ];
 }
 

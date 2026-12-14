@@ -1448,10 +1448,19 @@ one fails:
 
 A script's top level isn't checked for its size, as it isn't inlined.
 `--v8-filter` selects the functions that it checks, as it selects those that the
-report lists. On Windows, it doesn't check for deoptimizations, as the report
-can't place the timed rounds among V8's traces there, as
-[What the traced run changes](#what-the-traced-run-changes) describes. It says
-so in a line after its result.
+report lists.
+
+Where the report can't place the timed rounds among V8's traces, the check
+doesn't check for deoptimizations. It still checks sizes, and says why in a line
+after its result. That's so on Windows, and for a call of `bench()` that
+measured while another call did, as
+[What the traced run changes](#what-the-traced-run-changes) describes. Await
+each call before the next to have each checked:
+
+```text
+V8 check passed: no hot function of the report is over Turbofan's limit.
+  Deoptimizations weren't checked: this call of bench() measured while another call of it did, and V8's traces don't say which call a deoptimization was in, so the timed rounds can't be placed among them.
+```
 
 A run whose check fails exits with 2. A run that throws exits with 1, as Node
 exits on an error. `bench()` sets `process.exitCode`, unless the script has set
@@ -1510,14 +1519,14 @@ With `--v8-report`, the results have the report too, so `bench()` writes the
 JSON after the traced run. If the traced run fails, it writes the results
 without the report, and then throws.
 
-| Field                | What it has                                                                                                                                                                                                                                                       |
-| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `v8Report.script`    | The path of the script that was traced.                                                                                                                                                                                                                           |
-| `v8Report.filter`    | The source of `--v8-filter`, or `''`.                                                                                                                                                                                                                             |
-| `v8Report.limits`    | Turbofan's limits, as `maxInlinedBytecodeSize`, `maxInlinedBytecodeSizeCumulative` and `maxInlinedBytecodeSizeSmall`, or `null` where `node --v8-options` didn't print them.                                                                                      |
-| `v8Report.functions` | The functions that the report lists: each one's `name`, `position` and `bytecodeSize`, its `tiers` and `deoptimizations`, and Turbofan's decisions of its `callees` and `callers`.                                                                                |
-| `v8Report.check`     | Whether it `passed`, whether `deoptimizationsChecked`, the `maxBytecodeSize` of `--v8-max-bytecode`, and the `failures`, of the `kind` `'over budget'`, `'over limit'` or `'deoptimized'`. `null` without `--v8-check`.                                           |
-| A variant's `v8`     | Its `run`, its `runTiers`, its `loops` and their `loopTiers`, Turbofan's decisions of `inlining` into them, the `deoptimizations` of each `code`, `'run'` or `'loop'`, with how many were `timed`, or `null` on Windows, and the variants that it's `sharedWith`. |
+| Field                | What it has                                                                                                                                                                                                                                                                                   |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `v8Report.script`    | The path of the script that was traced.                                                                                                                                                                                                                                                       |
+| `v8Report.filter`    | The source of `--v8-filter`, or `''`.                                                                                                                                                                                                                                                         |
+| `v8Report.limits`    | Turbofan's limits, as `maxInlinedBytecodeSize`, `maxInlinedBytecodeSizeCumulative` and `maxInlinedBytecodeSizeSmall`, or `null` where `node --v8-options` didn't print them.                                                                                                                  |
+| `v8Report.functions` | The functions that the report lists: each one's `name`, `position` and `bytecodeSize`, its `tiers` and `deoptimizations`, and Turbofan's decisions of its `callees` and `callers`.                                                                                                            |
+| `v8Report.check`     | Whether it `passed`, whether `deoptimizationsChecked`, the `maxBytecodeSize` of `--v8-max-bytecode`, and the `failures`, of the `kind` `'over budget'`, `'over limit'` or `'deoptimized'`. `null` without `--v8-check`.                                                                       |
+| A variant's `v8`     | Its `run`, its `runTiers`, its `loops` and their `loopTiers`, Turbofan's decisions of `inlining` into them, the `deoptimizations` of each `code`, `'run'` or `'loop'`, with how many were `timed`, or `null` where the timed rounds can't be placed, and the variants that it's `sharedWith`. |
 
 A position has its script's `url`, as V8 names it, and a `line` and a `column`
 from 1, in the source that a source map names. A `bytecodeSize` or a `position`
@@ -1879,6 +1888,15 @@ What the report can't show in d8:
      variant's `timed` is `null`, and the check doesn't check for
      deoptimizations, and says so. With several calls of `bench()`, each call's
      variants are tied to the loops of all of them.
+   - V8's lines don't say which call of `bench()` they're of. A script that
+     starts a call before another has returned, as with `Promise.all()`, can
+     have both measure at the same time. The report places no trace of a call
+     that measured while another did, the earlier call too. It reads each such
+     call as on Windows: its variants' `timed` are `null`, its check doesn't
+     check for deoptimizations, and says so, and its variants are tied to the
+     loops of all calls. A call that measured alone, before or after, keeps its
+     own traces. A call that is done measuring doesn't overlap one that starts
+     after it, even while it reads where its variants' `run`s start.
 3. Once it has measured, its `bench()` reads where each variant's `run` starts,
    and the source maps of the scripts that V8 has compiled, for the report. It
    reads them through Node's [inspector](https://nodejs.org/api/inspector.html),
@@ -1920,7 +1938,8 @@ What the report can't show in d8:
 - Sparkplug's compilations, which `--trace-opt` doesn't print.
 - A timer loop that the traces don't tie to its variant, as
   [By variant](#by-variant) describes.
-- Where the timed rounds were among V8's traces, on Windows, as
+- Where the timed rounds were among V8's traces, on Windows, and for calls of
+  `bench()` that measured at the same time, as
   [What the traced run changes](#what-the-traced-run-changes) describes.
 - In d8, the lines by variant and the check, as [In d8](#in-d8) describes.
 

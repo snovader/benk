@@ -3,12 +3,14 @@
 // inline, where it tried, one over the user's own limit, and code that
 // deoptimized while a group's rounds were timed.
 import type {
+    GroupResult,
     InliningLimits,
     V8Check,
     V8DeoptimizationFailure,
     V8FunctionReport,
     V8SizeFailure
 } from '#source/core/types';
+import type { TracedBench } from './traced-markers.ts';
 import {
     describedFunction,
     sameFunctions,
@@ -22,6 +24,21 @@ import type { V8Trace } from './v8-trace.ts';
 export interface TimedGroup {
     name: string;
     trace: V8Trace;
+}
+
+/**
+ * The traces of each group's timed rounds of a `bench()` call, by the
+ * results' groups, or none where the markers don't place them, or the traced
+ * run has no markers of the call
+ */
+export function timedGroups(
+    groups: GroupResult[],
+    bench: TracedBench | undefined
+): TimedGroup[] | undefined {
+    return bench?.timed?.map((trace, i) => ({
+        name: groups.at(i)?.name ?? '',
+        trace
+    }));
 }
 
 /** What the check compares the functions with */
@@ -47,8 +64,10 @@ export interface CheckOptions {
  *   taken.
  *
  * A script's top level, which isn't inlined, isn't checked for its size.
- * Without the traces of the timed rounds, as on Windows, where the traces
- * can't place them, it doesn't check for deoptimizations, and says so.
+ * Without the traces of the timed rounds, where the markers can't place
+ * them, as on Windows, or for a call that measured while another did, it
+ * doesn't check for deoptimizations, and says so. It still checks sizes,
+ * which are of the whole run.
  *
  * @param listed The functions that the report lists, by their addresses,
  * as `reportFunctions()` lists them.
