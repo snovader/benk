@@ -506,7 +506,7 @@ describe('checkFunctions', () => {
         }
     );
 
-    it('names each function that considered inlining one over the limit, those described alike too', () => {
+    it('names each function that considered inlining one over the limit once, those described alike too', () => {
         // Two timer loops, which V8 names and places alike
         const loop = (address: string): LoggedFunction => ({
             function: address,
@@ -522,16 +522,24 @@ describe('checkFunctions', () => {
             position: { url: BENCH_URL, line: 3, column: 1 },
             bytecodeSize: 900
         };
-        const considers = (address: string): TurbofanCompilation => ({
+        const considers = (
+            address: string,
+            reason = 'exceeds bytecode limit'
+        ): TurbofanCompilation => ({
             function: address,
             name: '',
             osr: false,
-            candidates: [{ ...large, inlined: false, reason: 'exceeds bytecode limit' }]
+            candidates: [{ ...large, inlined: false, reason }]
         });
+        // The first loop considered it twice, for two reasons, and is named once
         const trace: V8Trace = {
             compilations: [],
             deoptimizations: [],
-            turbofan: [considers('0x20'), considers('0x30'), considers('0x20')]
+            turbofan: [
+                considers('0x20'),
+                considers('0x30'),
+                considers('0x20', 'has optimization disabled')
+            ]
         };
         const logged = new Map([large, loop('0x20'), loop('0x30')].map(fn => [fn.function, fn]));
 
