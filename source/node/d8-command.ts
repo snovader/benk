@@ -59,8 +59,19 @@ const PROCESS_RUN_OPTIONS = [...WRAPPER_OPTIONS, 'json'];
  */
 const TRACED_RUN_OPTIONS = PROCESS_RUN_OPTIONS;
 
-/** Where a run of d8 writes to stdout: where benk-d8 does, to its stderr, or nowhere */
-type D8Stdout = 'inherit' | 'stderr' | 'drop';
+/**
+ * Where a run of d8 writes to stdout: where benk-d8 does, to its stderr, or
+ * to benk-d8, which keeps its end, as `runProcess()`'s `'tail'` does
+ */
+type D8Stdout = 'inherit' | 'stderr' | 'tail';
+
+/** How a run of d8 ended */
+interface D8End {
+    /** Its exit code, or 1 if a signal ended it */
+    exit: number;
+    /** The end of what it wrote to stdout, if that's kept, or else '' */
+    stdout: string;
+}
 
 /**
  * Runs a benchmark script in d8, from benk-d8's command line, as
@@ -74,7 +85,8 @@ type D8Stdout = 'inherit' | 'stderr' | 'drop';
  *    code.
  * 3. With `--processes <n>` of more than 1, it runs d8 on the script n
  *    times, as `runInD8Processes()` does, and prints each variant's ratio
- *    in each run after the first run's tables.
+ *    in each run after the first run's tables. A later run's stdout shows
+ *    only if it fails, and only its end, on stderr.
  * 4. With `--v8-report` or `--v8-filter`, it runs the script again in d8,
  *    with V8's trace flags and without `--json` and `--processes`, as
  *    `runTracedInD8()` does, and prints V8's report, where the tables
@@ -109,10 +121,7 @@ export async function runD8Command(args: string[]): Promise<number> {
                   json,
                   print
               })
-            : await runD8(
-                  { ...run, args: withoutOptions(run.args, WRAPPER_OPTIONS) },
-                  'inherit'
-              );
+            : await runInD8Once(run);
     if (exit !== 0 || !v8Report) {
         return exit;
     }
@@ -215,6 +224,19 @@ function scriptOptions(args: string[], script: number): string[] {
     return args.slice(script + 2);
 }
 
+/**
+ * Runs d8 on the script once, with its stdout on benk-d8's, and returns the
+ * code that it exited with
+ */
+async function runInD8Once(run: D8Run): Promise<number> {
+    const { exit } = await runD8(
+        { ...run, args: withoutOptions(run.args, WRAPPER_OPTIONS) },
+        'inherit'
+    );
+
+    return exit;
+}
+
 /** How `runInD8Processes()` runs the script, and where its output goes */
 interface D8ProcessesOptions {
     /** The runs of d8 in all, more than 1 */
@@ -234,7 +256,10 @@ interface D8ProcessesOptions {
  * benk-d8's, as a run of `--processes` in Node does.
  *
  * The first run's output shows where the tables go, and its `bench()`
- * calls `after`. The others print nothing, and don't. Then, for each call
+ * calls `after`. The others print nothing, and don't. Only if one of them
+ * fails does the end of its stdout show, on stderr, before the error:
+ * d8 prints an uncaught error to stdout, not to stderr, and a script's own
+ * output would repeat in each run if it all showed. Then, for each call
  * of `bench()` in the first run, in their order, benk-d8 prints each
  * variant's ratio in each run, and writes the results where the script's
  * `--json` says, with the other runs': a file has the last call's, as
@@ -249,9 +274,9 @@ interface D8ProcessesOptions {
  *
  * @throws {Error} If the directory of `--json` can't be written to, which
  * it checks before d8 runs, if a run after the first exits with another
- * code than 0, if a run records no results, as when its script didn't call
- * `bench()`, or fewer calls than the first, or if it measured other groups
- * than the first.
+ * code than 0, once the end of its stdout is on stderr, if a run records
+ * no results, as when its script didn't call `bench()`, or fewer calls than
+ * the first, or if it measured other groups than the first.
  */
 async function runInD8Processes(
     run: D8Run,
@@ -268,19 +293,22 @@ async function runInD8Processes(
         for (let number = 1; number <= processes; number++) {
             const file = join(directory, `${number}.jsonl`);
             const stdout =
-                number > 1 ? 'drop' : json === '-' ? 'stderr' : 'inherit';
+                number > 1 ? 'tail' : json === '-' ? 'stderr' : 'inherit';
             const flags = [
                 ...processRunFlags({ file, first: number === 1 }, number),
                 ...run.flags
             ];
 
-            const exit = await runD8({ ...run, flags, args }, stdout);
-            if (exit !== 0 && number === 1) {
-                return exit;
+            const end = await runD8({ ...run, flags, args }, stdout);
+            if (end.exit !== 0 && number === 1) {
+                return end.exit;
             }
             const name = `run ${number} of ${processes} of ${run.script} in d8`;
-            if (exit !== 0) {
-                throw new Error(`Expected ${name} to exit with 0, got ${exit}`);
+            if (end.exit !== 0) {
+                process.stderr.write(end.stdout);
+                throw new Error(
+                    `Expected ${name} to exit with 0, got ${end.exit}`
+                );
             }
             runs.push({ name, calls: await readCalls(file, name) });
         }
@@ -406,23 +434,25 @@ async function readCalls(file: string, name: string): Promise<RunResult[]> {
 
 /**
  * Runs d8 on a script, with its stderr on this process's, and its stdout as
- * `stdout` says, and returns the code that d8 exited with, or 1 if a signal
- * ended it
+ * `stdout` says, and returns how it ended
  *
  * @throws {Error} If d8 can't be started, as when the PATH has no `d8`.
  */
 async function runD8(
     { d8, flags, script, args }: D8Run,
     stdout: D8Stdout
-): Promise<number> {
+): Promise<D8End> {
     try {
-        const { exit } = await runProcess(
-            d8,
-            [...flags, script, '--', ...args],
-            { stdin: 'inherit', stdout, stderr: 'inherit' }
-        );
+        const end = await runProcess(d8, [...flags, script, '--', ...args], {
+            stdin: 'inherit',
+            stdout,
+            stderr: 'inherit'
+        });
 
-        return typeof exit === 'number' ? exit : 1;
+        return {
+            exit: typeof end.exit === 'number' ? end.exit : 1,
+            stdout: end.stdout
+        };
     } catch (error) {
         throw new Error(
             `Expected to run d8, V8's shell, as ${d8}, got ${reasonOf(error)}: install it, as with brew install v8, or give the path of its binary with ${D8_OPTION}<path>`,

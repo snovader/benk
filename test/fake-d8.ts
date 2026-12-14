@@ -27,7 +27,8 @@
 // - `measures-fewer`: as `measures-twice`, but each run after the first
 //   records only the first call.
 // - `measures-then-fails`: as `measures`, but each run after the first
-//   prints an error, and exits with 1.
+//   prints `PRINTED_LINES` lines of its own, then an error, and exits
+//   with 1.
 // - `compares`: a run other than the traced one runs the scripts that `-e`
 //   gives it, and then `@snovader/benk/d8`'s `compareBuilds()` on the builds of
 //   `fixtures/builds/`, with the fake runtime, and with d8's globals that
@@ -50,6 +51,13 @@ const ERROR = [
     'Error: boom',
     '    at /project/bench.mjs:2:7'
 ];
+
+/**
+ * The lines that a run of `measures-then-fails` prints before its error,
+ * from `printed 0001` to `printed 4000`: more than benk-d8 keeps of a later
+ * run's stdout
+ */
+const PRINTED_LINES = 4000;
 
 const LOGFILE = '--logfile=';
 
@@ -82,6 +90,9 @@ async function measure(): Promise<void> {
             .trimEnd()
             .split('\n').length - 1;
     if (before > 0 && mode === 'measures-then-fails') {
+        for (let line = 1; line <= PRINTED_LINES; line++) {
+            console.log(`printed ${String(line).padStart(4, '0')}`);
+        }
         fail();
         return;
     }

@@ -569,11 +569,35 @@ describe.skipIf(process.platform === 'win32')('benk-d8 with d8 faked', () => {
         expect(first.stdout).toContain('Error: boom');
         expect(later.status).toBe(1);
         expect(later.d8Runs).toHaveLength(2);
-        // A later run's stdout doesn't show
+        // A later run's stdout doesn't show where the tables go
+        expect(later.stdout).not.toContain('printed');
         expect(later.stdout).not.toContain('Error: boom');
-        expect(later.stderr.trimEnd()).toBe(
-            `benk-d8: Error: Expected run 2 of 3 of ${D8_BUNDLE} in d8 to exit with 0, got 1`
+    });
+
+    it("prints the end of a later run's stdout to stderr if the run fails, from a line's start", async () => {
+        const { status, stderr } = await runFake('measures-then-fails', [
+            D8_BUNDLE,
+            '--',
+            '--processes',
+            '3'
+        ]);
+        const lines = stderr.trimEnd().split('\n');
+        const printed = lines.filter(line => line.startsWith('printed '));
+
+        expect(status).toBe(1);
+        // fake-d8.ts printed 4000 lines, more than benk-d8 keeps
+        expect(printed.length).toBeGreaterThan(0);
+        expect(printed.length).toBeLessThan(4000);
+        // Whole lines, up to the last
+        expect(printed).toStrictEqual(
+            printed.map((_, at) => `printed ${String(4001 - printed.length + at).padStart(4, '0')}`)
         );
+        expect(lines.slice(printed.length)).toStrictEqual([
+            '/project/bench.mjs:2: Error: boom',
+            'Error: boom',
+            '    at /project/bench.mjs:2:7',
+            `benk-d8: Error: Expected run 2 of 3 of ${D8_BUNDLE} in d8 to exit with 0, got 1`
+        ]);
     });
 });
 
