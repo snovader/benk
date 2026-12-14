@@ -8,6 +8,8 @@ import { defaultRuntime } from './node/cli.ts';
 
 export { DEFAULT_OPTIONS } from './core/measure.ts';
 export { chooseLead } from './core/lead.ts';
+export { groupResultOf } from './core/group-result.ts';
+export { groupsAcrossProcesses } from './core/processes.ts';
 export {
     describeRun,
     formatBytes,
