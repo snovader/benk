@@ -185,6 +185,20 @@ them: the author does.
   table for d8 records. `benk-d8` passes d8 the script's options, but those that
   it carries out, which `withoutOptions()` leaves out by their names, with the
   core's own reading of the arguments.
+- The run of a script is the core's too, in `script-run.ts`: what a first run, a
+  repeat run of `--processes` and the traced run each do, and in which order.
+  Each host's `bench()` gives it a `ScriptHost`, with what only the host can do,
+  so a change to the sequence is made once, and a difference between the hosts
+  is a member of the host, with its reason. A host leaves out what it can't do,
+  as d8's leaves out running the script again, and rejects the option in its
+  `bench()`.
+- A run of `--processes` records each call's results as a line of a file of the
+  process that started it, as `formatProcessRecord()` writes it. Node's run
+  appends to the file that `BENK_PROCESS_RUN` names. d8's writes the file that
+  benk-d8's global symbol names again at each call, since d8 can't append.
+  benk-d8 runs d8 for each process itself, the first too, so its loop over the
+  runs is its own, and it prints the tables across processes after the first
+  run's output, with what `after` printed.
 - `compareBuilds()` loads each build's module the way its host imports a path:
   Node by its file's URL, and d8 by an absolute path, which benk-d8 resolves
   from its working directory. The core, in `builds.ts`, pairs the builds'

@@ -1760,23 +1760,28 @@ describes it in Node, but runs d8 once for each process:
 npx benk-d8 bench.mjs -- --processes 5
 ```
 
-- Each of d8's runs prints its tables, and writes its results to a temporary
-  file of benk-d8's, by `--json`, in place of the script's. Only the first run's
-  output shows.
-- benk-d8 marks the runs after the first before the script loads, as it marks
-  the traced run. Their `bench()` doesn't call `after`, as in Node. The first
-  run's `bench()` calls it, with that run's results, whose `processes` is null,
-  before benk-d8 prints the tables across processes. In Node, `after` comes
-  after those tables, and has the other processes' results too.
-- For multiple processes the bundle and benk-d8 must use the same result schema.
-  If they differ, rebuild the script with the version of benk that supplies
-  benk-d8.
-- benk-d8 then prints the tables across processes, and writes the results where
-  the script's `--json` says, with the other processes'.
-- d8 writes the file at each call of `bench()`, so the results and the ratios
-  across processes are of the script's last call, as `--json` alone writes them.
-- If the first run fails, benk-d8 exits with d8's code. If another fails, or
-  measures other groups, benk-d8 prints an error, and exits with 1.
+- benk-d8 tells each run what it is before the script loads, as it marks the
+  traced run. Each run's `bench()` then records the results of each of its calls
+  in a temporary file of benk-d8's, as the other processes do in Node.
+- Only the first run's output shows. The runs after it print nothing, write no
+  JSON and don't call `after`, as in Node. The first run's `bench()` calls it,
+  with that run's results, whose `processes` is null, before benk-d8 prints the
+  tables across processes. In Node, `after` comes after those tables, and has
+  the other processes' results too.
+- For multiple processes the bundle and benk-d8 must be of the same version of
+  benk. If they differ, rebuild the script with the version of benk that
+  supplies benk-d8. A bundle older than benk-d8 records no calls, and benk-d8
+  says to rebuild it. A bundle newer than benk-d8 throws in the second run,
+  before it measures, and benk-d8 says that the run failed.
+- After the last run, benk-d8 prints the tables across processes of each call of
+  `bench()`, in the calls' order, and writes each call's results where the
+  script's `--json` says, with the other processes'. A file then has the last
+  call's, as in Node, and stdout has each call's, one after another. In Node,
+  each call's tables across processes follow its own tables: in d8, the first
+  run has ended by the time the others have measured.
+- If the first run fails, benk-d8 exits with d8's code. If another fails,
+  measures other groups, or calls `bench()` fewer times, benk-d8 prints an
+  error, and exits with 1.
 
 In one run of `bench.mjs` on the same machine, with Homebrew's d8 15.8.62.9,
 `reduce`'s ratios ranged 4.44–4.50 in 5 processes. benk-d8 took 1.34 s, and d8

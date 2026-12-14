@@ -3,22 +3,18 @@
 // arguments after `--` on its own command line, as `d8 bench.mjs -- --rounds
 // 51`, in a global `arguments`, and prints and writes files with globals of
 // its own.
-import {
-    groupsOfBuilds,
-    withComparison,
-    type Comparison
-} from '#source/core/builds';
+import { groupsOfBuilds, type Comparison } from '#source/core/builds';
 import {
     buildsToCompare,
     checkNoBuilds,
-    measureAndPrint,
     parseOptions,
     printedRunOptions,
     type BenchOptions,
     type CommandOptions
 } from '#source/core/command-line';
 import { measureGroups } from '#source/core/measure';
-import { describeBuilds, formatBuilds, formatJson } from '#source/core/report';
+import { formatProcessRecord } from '#source/core/processes';
+import { runScript, type ScriptHost } from '#source/core/script-run';
 import type {
     Build,
     BuildName,
@@ -27,7 +23,12 @@ import type {
     RunResult,
     Runtime
 } from '#source/core/types';
-import { D8_BUILDS, D8_FIRST_BUILD, D8_PROCESS_RUN } from './process-run.ts';
+import {
+    D8_BUILDS,
+    D8_FIRST_BUILD,
+    D8_PROCESS_RUN,
+    type D8ProcessRun
+} from './process-run.ts';
 import { D8Runtime } from './runtime.ts';
 import { D8_TRACED_RUN } from './traced-run.ts';
 import { checkNoV8Check } from './v8-check.ts';
@@ -60,13 +61,23 @@ declare function readbuffer(path: string): ArrayBuffer;
 declare function writeFile(path: string, data: string | ArrayBuffer): void;
 
 /**
+ * The calls of `bench()` in this process so far, which number the calls
+ * that a run of benk-d8's `--processes` records
+ */
+let benchCalls = 0;
+
+/**
  * Runs a benchmark script in d8, as `@snovader/benk`'s `bench()` does in
  * Node: reads its options from the script's arguments, prints a description
  * of the run, measures each group whose name matches the filter and prints
  * its table, and then writes the results as JSON, if the options ask for it.
  * Last, it calls the `after` option, with the `print` that printed the
- * tables, but not in a run of benk-d8's `--processes` after the first, whose
- * output benk-d8 drops.
+ * tables.
+ *
+ * In a run of benk-d8's `--processes`, it records each call's results in a
+ * file of benk-d8's, as a run of `--processes` in Node does. In a run after
+ * the first, it then prints nothing, writes no JSON, and doesn't call
+ * `after`, as in Node.
  *
  * What d8 can't do as Node does:
  *
@@ -87,7 +98,8 @@ declare function writeFile(path: string, data: string | ArrayBuffer): void;
  *   the bytes out.
  *
  * @throws {TypeError} If an argument isn't one of the options, or a group is
- * malformed, as `measureGroups()` describes.
+ * malformed, as `measureGroups()` describes, or in a run of `--processes` of
+ * a benk-d8 of an older version of benk, before it measures.
  * @throws {RangeError} If a number is out of its range.
  * @throws {SyntaxError} If a filter isn't a regular expression.
  * @throws {Error} With `--processes` of more than 1, `--v8-report`,
@@ -104,7 +116,7 @@ export async function bench(
     checkInD8(command);
     checkNoBuilds(command);
 
-    return runBench(groups, command, options);
+    return runBench(groups, command, options, benchCalls++);
 }
 
 /**
@@ -127,6 +139,9 @@ export async function compareBuilds<M>(
 ): Promise<RunResult> {
     const command = parseOptions(options.args ?? scriptArguments());
     checkInD8(command);
+    // benk-d8 pairs the runs' calls by the order that they're made in, which
+    // making the builds' groups can finish in another order than
+    const call = benchCalls++;
     const builds = d8Builds(buildsToCompare(command));
     const first: BuildName =
         shellValue(D8_FIRST_BUILD) === 'head' ? 'head' : 'base';
@@ -139,6 +154,7 @@ export async function compareBuilds<M>(
         pairs.map(({ pair }) => pair),
         command,
         options,
+        call,
         { builds, first, pairs }
     );
 }
@@ -211,76 +227,105 @@ function shellValue(name: string): unknown {
  * Runs groups as `bench()` describes, and compares builds as
  * `compareBuilds()` describes, if the groups are of their pairs
  */
-async function runBench(
+function runBench(
     groups: Iterable<Group>,
     command: CommandOptions,
     options: BenchOptions,
+    call: number,
     comparison?: Comparison
 ): Promise<RunResult> {
-    const { json } = command;
     const runtime = options.runtime ?? new D8Runtime();
-    const run = {
-        ...printedRunOptions(command),
-        heap: command.heap && countsBytes(runtime)
-    };
-    if (Object.hasOwn(globalThis, Symbol.for(D8_TRACED_RUN))) {
-        return compared(await measureGroups(groups, run, runtime), comparison);
-    }
 
-    const toStdout = json === '-';
-    const printLine = options.print ?? (toStdout ? printErr : print);
-    if (json != null && !toStdout) {
-        checkFile(json);
-    }
-    const preface =
-        comparison == null
-            ? []
-            : [
-                  describeBuilds(
-                      {
-                          base: comparison.builds.base.module,
-                          head: comparison.builds.head.module
-                      },
-                      comparison.first,
-                      run.aa
-                  )
-              ];
-
-    const measured = await measureAndPrint(
-        groups,
-        run,
+    return runScript(groups, {
+        command,
+        measure: {
+            ...printedRunOptions(command),
+            heap: command.heap && countsBytes(runtime)
+        },
+        options,
         runtime,
-        printLine,
-        preface
-    );
-
-    const result = compared(measured, comparison);
-    if (result.builds != null) {
-        for (const line of formatBuilds(result.builds)) {
-            printLine(line);
-        }
-    }
-    if (toStdout) {
-        (options.write ?? write)(formatJson(result));
-    } else if (json != null) {
-        writeResults(json, formatJson(result));
-    }
-
-    // A run of benk-d8's --processes after the first, whose output benk-d8
-    // drops, doesn't call it, as a run of --processes in Node doesn't
-    if (!Object.hasOwn(globalThis, Symbol.for(D8_PROCESS_RUN))) {
-        await options.after?.(printLine, result);
-    }
-
-    return result;
+        host: d8Host(call),
+        comparison
+    });
 }
 
-/** The results with the comparison of builds, if the run compares them */
-function compared(
-    result: RunResult,
-    comparison: Comparison | undefined
-): RunResult {
-    return comparison == null ? result : withComparison(result, comparison);
+/**
+ * What d8 does for a call of `bench()`: it prints and writes files with
+ * its globals, which it reads only when it's called, as a script may run
+ * `bench()` elsewhere with a `print` and a `write` of its own. It can't
+ * run the script again. benk-d8 does, and tells each run what it's for
+ * with global symbols.
+ */
+function d8Host(call: number): ScriptHost {
+    const processRun = processRunOf(shellValue(D8_PROCESS_RUN));
+    const traced = Object.hasOwn(globalThis, Symbol.for(D8_TRACED_RUN));
+
+    return {
+        role: traced
+            ? 'traced'
+            : processRun?.first === false
+              ? 'repeat'
+              : 'first',
+        print: line => {
+            print(line);
+        },
+        printError: line => {
+            printErr(line);
+        },
+        write: text => {
+            write(text);
+        },
+        checkJsonFile: checkFile,
+        writeJsonFile: writeResults,
+        // d8's traced run has no markers: its report is of the whole run
+        measureTraced: (groups, options, runtime) =>
+            measureGroups(groups, options, runtime),
+        record:
+            processRun == null
+                ? undefined
+                : result => {
+                      recordCall(processRun.file, call, result);
+                  }
+    };
+}
+
+/**
+ * What benk-d8 tells a run of its `--processes`, or undefined outside one.
+ * A benk-d8 of an older version of benk set the symbol to `true`, and only
+ * in the runs after the first, which wrote their results through `--json`.
+ * Such a run would take itself for the first, call `after`, and record its
+ * calls in a file named `undefined`, in d8's working directory.
+ *
+ * @throws {TypeError} If the symbol's value isn't a `D8ProcessRun`, before
+ * the run measures.
+ */
+function processRunOf(value: unknown): D8ProcessRun | undefined {
+    if (value == null) {
+        return undefined;
+    }
+
+    const { file, first } = value as Partial<D8ProcessRun>;
+    if (typeof file !== 'string' || typeof first !== 'boolean') {
+        throw new TypeError(
+            `Expected benk-d8 of the version of benk that the script was built with, which tells each run of --processes where to record its calls, got ${JSON.stringify(value)}: rebuild the script with the same version of benk as benk-d8`
+        );
+    }
+
+    return { file, first };
+}
+
+/** The lines that this run of benk-d8's `--processes` has recorded */
+const recorded: string[] = [];
+
+/**
+ * Records a call's results in the file of benk-d8's, with those of the calls
+ * before it: d8 can't append to a file, so it writes each of them again
+ *
+ * @throws {Error} If d8 can't write the file.
+ */
+function recordCall(file: string, call: number, result: RunResult): void {
+    recorded.push(formatProcessRecord(call, result));
+    writeFile(file, recorded.join(''));
 }
 
 /**

@@ -5,7 +5,6 @@
 // or `--v8-report`: benk-d8 does, in d8, and prints the ratios across
 // processes, and V8's report, as Node's `bench()` does. `source/benk-d8.ts`
 // runs it with the process's arguments.
-import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { firstBuildIn, withBuilds } from '#source/core/builds';
@@ -25,12 +24,14 @@ import {
 import {
     D8_BUILDS,
     D8_FIRST_BUILD,
-    D8_PROCESS_RUN
+    D8_PROCESS_RUN,
+    type D8ProcessRun
 } from '#source/d8/process-run';
 import { checkNoV8Check } from '#source/d8/v8-check';
 import { resolveBuilds } from './builds.ts';
-import { inTemporaryDirectory, isMissing } from './child-run.ts';
+import { inTemporaryDirectory } from './child-run.ts';
 import { checkDirectory, writeJson } from './json-results.ts';
+import { readRecorded } from './process-runs.ts';
 import { runProcess } from './run-process.ts';
 import { reportTracedRun, runTracedInD8, type D8Run } from './traced-run.ts';
 import { parseLoggedVersion } from './v8-trace.ts';
@@ -46,8 +47,8 @@ const WRAPPER_OPTIONS = ['v8-report', 'v8-filter', 'processes'];
 
 /**
  * The options that a run of `--processes` gets none of: those of the
- * report, `--processes`, which d8 can't carry out, and `--json`, in whose
- * place benk-d8 names a file of its own
+ * report, `--processes`, which d8 can't carry out, and `--json`, which
+ * benk-d8 writes, with each run's results
  */
 const PROCESS_RUN_OPTIONS = [...WRAPPER_OPTIONS, 'json'];
 
@@ -226,27 +227,31 @@ interface D8ProcessesOptions {
 
 /**
  * Runs d8 on the script in several processes, one after another, and
- * returns the code that benk-d8 exits with. Each run prints its tables, and
- * writes its results to a file of benk-d8's, by `--json`, in place of the
- * script's. The first run's output shows where the tables go, and the
- * others' doesn't. d8 can't read the environment, so a short script sets a
- * global symbol before the script loads in the runs after the first, whose
- * `bench()` then doesn't call `after`, as in Node. The first run's calls it,
- * before the ratios across processes. Then it prints
- * each variant's ratio in each run, and writes the results where the
- * script's `--json` says, with the other runs'. For a script that compares
+ * returns the code that benk-d8 exits with. d8 can't read the environment,
+ * so a short script sets a global symbol before the script loads, which
+ * tells its `bench()` what the run is, as `D8ProcessRun` describes. Each
+ * run records the results of each of its calls of `bench()` in a file of
+ * benk-d8's, as a run of `--processes` in Node does.
+ *
+ * The first run's output shows where the tables go, and its `bench()`
+ * calls `after`. The others print nothing, and don't. Then, for each call
+ * of `bench()` in the first run, in their order, benk-d8 prints each
+ * variant's ratio in each run, and writes the results where the script's
+ * `--json` says, with the other runs': a file has the last call's, as
+ * each call of Node's `bench()` writes it again. For a script that compares
  * builds, another global symbol makes the runs that `firstBuildIn()` names
  * load head first, and the comparison across the runs takes the place of
  * the ratios of each pair.
  *
- * d8 writes `--json`'s file at each call of `bench()`, so the results are
- * of the script's last call, as without `--processes`, and so are the
- * ratios across processes.
+ * The tables across processes come after the first run's output, with what
+ * its `after` printed, and not after each call's own tables, as in Node:
+ * the first run has ended by the time the others have measured.
  *
  * @throws {Error} If the directory of `--json` can't be written to, which
  * it checks before d8 runs, if a run after the first exits with another
- * code than 0, or if a run writes no results, as when its script didn't
- * call `bench()`, or measured other groups than the first.
+ * code than 0, if a run records no results, as when its script didn't call
+ * `bench()`, or fewer calls than the first, or if it measured other groups
+ * than the first.
  */
 async function runInD8Processes(
     run: D8Run,
@@ -257,30 +262,15 @@ async function runInD8Processes(
     }
 
     return inTemporaryDirectory(async directory => {
-        const results: RunResult[] = [];
+        const args = withoutOptions(run.args, PROCESS_RUN_OPTIONS);
+        const runs: RecordedRun[] = [];
+
         for (let number = 1; number <= processes; number++) {
-            const file = join(directory, `${number}.json`);
-            const args = [
-                '--json',
-                file,
-                ...withoutOptions(run.args, PROCESS_RUN_OPTIONS)
-            ];
+            const file = join(directory, `${number}.jsonl`);
             const stdout =
                 number > 1 ? 'drop' : json === '-' ? 'stderr' : 'inherit';
-            // Before the user's flags, as --module applies to the next script
             const flags = [
-                ...(number > 1
-                    ? [
-                          '-e',
-                          `globalThis[Symbol.for('${D8_PROCESS_RUN}')] = true`
-                      ]
-                    : []),
-                ...(firstBuildIn(number) === 'head'
-                    ? [
-                          '-e',
-                          `globalThis[Symbol.for('${D8_FIRST_BUILD}')] = 'head'`
-                      ]
-                    : []),
+                ...processRunFlags({ file, first: number === 1 }, number),
                 ...run.flags
             ];
 
@@ -292,22 +282,74 @@ async function runInD8Processes(
             if (exit !== 0) {
                 throw new Error(`Expected ${name} to exit with 0, got ${exit}`);
             }
-            results.push(await readResults(file, name));
+            runs.push({ name, calls: await readCalls(file, name) });
         }
 
-        const [first, ...others] = results;
-        const result = acrossD8Processes(first, others);
-        const lines =
-            result.builds == null
-                ? formatProcesses(result.processes)
-                : formatBuilds(result.builds);
-        for (const line of lines) {
-            print(line);
+        const [first, ...others] = runs;
+        for (const [call, result] of first.calls.entries()) {
+            // A call that another started before it, and that didn't end
+            if (result == null) {
+                continue;
+            }
+
+            const across = acrossD8Processes(
+                result,
+                others.map(other => callOf(other, call))
+            );
+            const lines =
+                across.builds == null
+                    ? formatProcesses(across.processes)
+                    : formatBuilds(across.builds);
+            for (const line of lines) {
+                print(line);
+            }
+            await writeJson(json, across, writeStdout);
         }
-        await writeJson(json, result, writeStdout);
 
         return 0;
     });
+}
+
+/** What a run of `--processes` in d8 recorded */
+interface RecordedRun {
+    /** The run, as an error names it */
+    name: string;
+    /** The results of each of its calls of `bench()`, by the call's number */
+    calls: RunResult[];
+}
+
+/**
+ * d8's flags that tell a run of `--processes` what it is, and which build
+ * to load first, by its number from 1, each as a short script that sets a
+ * global symbol. They come before the user's flags, as `--module` applies
+ * to the next script.
+ */
+function processRunFlags(processRun: D8ProcessRun, number: number): string[] {
+    return [
+        '-e',
+        `globalThis[Symbol.for('${D8_PROCESS_RUN}')] = ${JSON.stringify(processRun)}`,
+        ...(firstBuildIn(number) === 'head'
+            ? ['-e', `globalThis[Symbol.for('${D8_FIRST_BUILD}')] = 'head'`]
+            : [])
+    ];
+}
+
+/**
+ * The results of a call of `bench()` in a run after the first
+ *
+ * @throws {Error} If the run didn't record the call, as when its script
+ * called `bench()` fewer times.
+ */
+function callOf({ name, calls }: RecordedRun, call: number): RunResult {
+    const result = calls.at(call);
+    if (result == null) {
+        const made = calls.filter(recorded => recorded != null).length;
+        throw new Error(
+            `Expected ${name} to call bench() ${call + 1} times or more, as the first run has, got ${made}`
+        );
+    }
+
+    return result;
 }
 
 /**
@@ -342,34 +384,24 @@ function acrossD8Processes(
 }
 
 /**
- * The results that a run of d8 wrote to its file of `--json`
+ * The results that a run of d8 recorded of each of its calls of `bench()`,
+ * by the call's number
  *
- * @throws {Error} If it wrote none, as when its script didn't call
- * `bench()`.
+ * @throws {Error} If it recorded none, as when its script didn't call
+ * `bench()`, or was built with a version of benk that records none, or
+ * results of another schema.
  */
-async function readResults(file: string, name: string): Promise<RunResult> {
-    let text: string;
-    try {
-        text = await readFile(file, 'utf8');
-    } catch (error) {
-        if (isMissing(error)) {
-            throw new Error(
-                `Expected ${name} to write its results, as benk/d8's bench() does for --json, got none`,
-                { cause: error }
-            );
-        }
-        throw error;
-    }
-
-    // Written by benk/d8's bench(), as `formatJson()` writes results
-    const result = JSON.parse(text) as RunResult | null;
-    if (result?.schema !== RESULT_SCHEMA) {
+async function readCalls(file: string, name: string): Promise<RunResult[]> {
+    // Recorded by benk/d8's bench(), as `formatProcessRecord()` writes them
+    const calls = await readRecorded<RunResult>(file);
+    const schema = calls.find(result => result != null)?.schema;
+    if (schema !== RESULT_SCHEMA) {
         throw new Error(
-            `Expected ${name} to write result schema ${RESULT_SCHEMA}, got ${result?.schema ?? 'none'}: rebuild the script with the same version of benk as benk-d8`
+            `Expected ${name} to record results of schema ${RESULT_SCHEMA}, got ${schema ?? 'none'}: rebuild the script with the same version of benk as benk-d8, whose bench() records each of its calls`
         );
     }
 
-    return result;
+    return calls;
 }
 
 /**

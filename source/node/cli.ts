@@ -1,12 +1,8 @@
-import {
-    groupsOfBuilds,
-    withComparison,
-    type Comparison
-} from '#source/core/builds';
+import { writeFile } from 'node:fs/promises';
+import { groupsOfBuilds, type Comparison } from '#source/core/builds';
 import {
     buildsToCompare,
     checkNoBuilds,
-    measureAndPrint,
     parseOptions,
     printedRunOptions,
     type BenchOptions,
@@ -14,18 +10,19 @@ import {
     type PrintedRunOptions
 } from '#source/core/command-line';
 import { measureGroups } from '#source/core/measure';
-import { withProcesses } from '#source/core/processes';
 import {
-    describeBuilds,
-    formatBuilds,
-    formatProcesses
-} from '#source/core/report';
+    runScript,
+    type RunRole,
+    type ScriptHost,
+    type TracedScript
+} from '#source/core/script-run';
 import type {
     BuildName,
     Group,
     GroupResult,
     GroupsOfBuild,
     InliningLimits,
+    ProcessRun,
     RunResult,
     Runtime,
     V8Report,
@@ -34,7 +31,7 @@ import type {
 } from '#source/core/types';
 import { firstBuildOfProcess, loadBuild, resolveBuilds } from './builds.ts';
 import { functionPositions } from './function-positions.ts';
-import { checkDirectory, writeJson } from './json-results.ts';
+import { checkDirectory } from './json-results.ts';
 import {
     processRunFile,
     recordProcessRun,
@@ -181,126 +178,134 @@ export async function compareBuilds<M>(
  * Runs groups as `bench()` describes, and compares builds as
  * `compareBuilds()` describes, if the groups are of their pairs
  */
-async function runBench(
+function runBench(
     groups: Iterable<Group>,
     command: CommandOptions,
     options: BenchOptions,
     call: number,
     comparison?: Comparison
 ): Promise<RunResult> {
-    const { json, processes, v8Report, v8Filter, v8Check, v8MaxBytecode } =
-        command;
-    const measure = printedRunOptions(command);
-    const runtime = options.runtime ?? defaultRuntime();
-    if (isTracedRun()) {
-        // The process that runs this one prints the report, and the results
-        const result = await measureTraced(groups, measure, runtime, call);
-        await recordSourceMaps();
-        return compared(result, comparison);
+    return runScript(groups, {
+        command,
+        measure: printedRunOptions(command),
+        options,
+        runtime: options.runtime ?? defaultRuntime(),
+        host: new NodeHost(command, call),
+        comparison
+    });
+}
+
+/**
+ * What Node does for a call of `bench()`: it prints with the console,
+ * writes files, and runs the process's entry script again, in other
+ * processes for `--processes`, and with V8's traces for `--v8-report`
+ */
+class NodeHost implements ScriptHost {
+    readonly role: RunRole;
+    readonly record: ((result: RunResult) => void) | undefined;
+    readonly #command: CommandOptions;
+    /** The number of the call of `bench()` in the process */
+    readonly #call: number;
+
+    constructor(command: CommandOptions, call: number) {
+        const processFile = processRunFile();
+
+        this.role = isTracedRun() ? 'traced' : processFile ? 'repeat' : 'first';
+        this.record = processFile
+            ? result => {
+                  recordProcessRun(processFile, call, result);
+              }
+            : undefined;
+        this.#command = command;
+        this.#call = call;
     }
 
-    const preface =
-        comparison == null
-            ? []
-            : [
-                  describeBuilds(
-                      modulesOf(comparison),
-                      comparison.first,
-                      measure.aa
-                  )
-              ];
-    const processFile = processRunFile();
-    if (processFile) {
-        // Formats the tables, as the first process does between groups, and
-        // drops them: the first process prints, and writes the results
-        const result = await measureAndPrint(
+    print(line: string): void {
+        console.log(line);
+    }
+
+    printError(line: string): void {
+        console.error(line);
+    }
+
+    write(text: string): void {
+        process.stdout.write(text);
+    }
+
+    checkJsonFile(path: string): Promise<void> {
+        return checkDirectory(path);
+    }
+
+    writeJsonFile(path: string, json: string): Promise<void> {
+        return writeFile(path, json);
+    }
+
+    /**
+     * Measures with the traced run's markers, and then reads the source
+     * maps of the scripts that V8 compiled, for the process that reports
+     */
+    async measureTraced(
+        groups: Iterable<Group>,
+        options: PrintedRunOptions,
+        runtime: Runtime
+    ): Promise<RunResult> {
+        const result = await measureTraced(
             groups,
-            measure,
+            options,
             runtime,
-            drop,
-            preface
+            this.#call
         );
-        recordProcessRun(processFile, call, result);
-        return compared(result, comparison);
+        await recordSourceMaps();
+
+        return result;
     }
 
-    const toStdout = json === '-';
-    const print =
-        options.print ??
-        (toStdout ? printError : (line: string) => console.log(line));
-    if (json != null && !toStdout) {
-        await checkDirectory(json);
-    }
-    const again = processes > 1 ? '--processes' : v8Report ? '--v8-report' : '';
-    const script = again ? scriptToRunAgain(again) : undefined;
-
-    const measured = await measureAndPrint(
-        groups,
-        measure,
-        runtime,
-        print,
-        preface
-    );
-
-    // The comparison in this process, which the JSON has if the others fail
-    let result = compared(measured, comparison);
-    let report: string[] = [];
-    try {
-        if (script != null && processes > 1) {
-            const runs = await runInProcesses(script, process.argv.slice(2), {
-                call,
-                processes
-            });
-            const repeated = withProcesses(measured, runs);
-            result = compared(repeated, comparison);
-            if (comparison == null) {
-                for (const line of formatProcesses(repeated.processes)) {
-                    print(line);
-                }
-            }
+    /**
+     * Checks, before measuring, that the process has a script to run again,
+     * where the options ask for one. `otherProcesses()` and `traceScript()`
+     * take the script themselves, rather than from this, so that they don't
+     * depend on the order of the host's calls.
+     */
+    prepare(): void {
+        const { processes, v8Report } = this.#command;
+        if (processes > 1) {
+            scriptToRunAgain('--processes');
+        } else if (v8Report) {
+            scriptToRunAgain('--v8-report');
         }
-        if (result.builds != null) {
-            for (const line of formatBuilds(result.builds)) {
-                print(line);
-            }
+    }
+
+    otherProcesses(): Promise<ProcessRun[]> {
+        const script = scriptToRunAgain('--processes');
+
+        return runInProcesses(script, process.argv.slice(2), {
+            call: this.#call,
+            processes: this.#command.processes
+        });
+    }
+
+    traceScript(result: RunResult): Promise<TracedScript> {
+        const { v8Filter, v8Check, v8MaxBytecode } = this.#command;
+
+        return traceScript(scriptToRunAgain('--v8-report'), result, {
+            call: this.#call,
+            filter: v8Filter,
+            check: v8Check,
+            maxBytecodeSize: v8MaxBytecode
+        });
+    }
+
+    /** Sets the exit code of a failed check, unless the script has set one */
+    conclude(result: RunResult): void {
+        // A code that the script has set, or '0', says more than the check's
+        const exitCode = process.exitCode ?? 0;
+        if (
+            result.v8Report?.check?.passed === false &&
+            Number(exitCode) === 0
+        ) {
+            process.exitCode = V8_CHECK_FAILED;
         }
-        if (script != null && v8Report) {
-            ({ result, lines: report } = await traceScript(script, result, {
-                call,
-                filter: v8Filter,
-                check: v8Check,
-                maxBytecodeSize: v8MaxBytecode
-            }));
-        }
-    } finally {
-        await writeJson(json, result, options.write ?? writeStdout);
     }
-
-    for (const line of report) {
-        print(line);
-    }
-    // A code that the script has set, or '0', says more than the check's
-    const exitCode = process.exitCode ?? 0;
-    if (result.v8Report?.check?.passed === false && Number(exitCode) === 0) {
-        process.exitCode = V8_CHECK_FAILED;
-    }
-
-    await options.after?.(print, result);
-
-    return result;
-}
-
-/** The results with the comparison of builds, if the run compares them */
-function compared(
-    result: RunResult,
-    comparison: Comparison | undefined
-): RunResult {
-    return comparison == null ? result : withComparison(result, comparison);
-}
-
-/** The builds' modules, as the command line named them */
-function modulesOf({ builds }: Comparison): Record<BuildName, string> {
-    return { base: builds.base.module, head: builds.head.module };
 }
 
 /**
@@ -443,7 +448,7 @@ async function traceScript(
     script: string,
     measured: RunResult,
     { call, filter, check, maxBytecodeSize }: TraceOptions
-): Promise<{ result: RunResult; lines: string[] }> {
+): Promise<TracedScript> {
     const traced = await runTraced(script, process.argv.slice(2));
     const { marked, log, sourceMaps, reports, isScript } =
         await readTracedReport(script, traced, { filter });
@@ -534,17 +539,4 @@ function withReport(
             }))
         }))
     };
-}
-
-function printError(line: string): void {
-    console.error(line);
-}
-
-/** Prints nothing, as a run of `--processes` does */
-function drop(): void {
-    // The first process prints
-}
-
-function writeStdout(text: string): void {
-    process.stdout.write(text);
 }

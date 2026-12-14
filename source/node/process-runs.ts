@@ -14,6 +14,10 @@ import { appendFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { firstBuildIn } from '#source/core/builds';
+import {
+    formatProcessRecord,
+    parseProcessRecords
+} from '#source/core/processes';
 import type { ProcessRun, RunResult } from '#source/core/types';
 import {
     childRunValue,
@@ -43,10 +47,7 @@ export function recordProcessRun(
 ): void {
     // One synchronous append per completed call, so overlapping calls
     // can't interleave their records or overwrite an earlier result.
-    appendFileSync(
-        file,
-        JSON.stringify([call, { date, runtime, groups }]) + '\n'
-    );
+    appendFileSync(file, formatProcessRecord(call, { date, runtime, groups }));
 }
 
 /**
@@ -136,15 +137,15 @@ function runInProcess(
             firstBuild: firstBuildIn(number)
         });
 
-        return readRecorded(file);
+        return readRecorded<ProcessRun>(file);
     });
 }
 
 /**
- * The results that a run recorded, by call, or none if it recorded none,
- * as when its script didn't call `bench()`
+ * What a run recorded of each of its calls of `bench()`, by call, or
+ * nothing if it recorded none, as when its script didn't call `bench()`
  */
-async function readRecorded(file: string): Promise<ProcessRun[]> {
+export async function readRecorded<R>(file: string): Promise<R[]> {
     let text: string;
     try {
         text = await readFile(file, 'utf8');
@@ -155,12 +156,5 @@ async function readRecorded(file: string): Promise<ProcessRun[]> {
         throw error;
     }
 
-    // Calls can finish in a different order from the one they started in.
-    const calls: ProcessRun[] = [];
-    for (const line of text.trimEnd().split('\n')) {
-        const [call, result] = JSON.parse(line) as [number, ProcessRun];
-        calls[call] = result;
-    }
-
-    return calls;
+    return parseProcessRecords(text);
 }

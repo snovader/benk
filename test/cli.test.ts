@@ -188,6 +188,31 @@ describe('bench', () => {
         }
     });
 
+    it('rejects --processes and --v8-report without a script to run again, before it measures', async () => {
+        // As in Node's REPL, whose process.argv has no script
+        const { argv } = process;
+        process.argv = [argv[0]];
+        try {
+            for (const option of [['--processes', '2'], ['--v8-report']]) {
+                let calls = 0;
+                const counted = { name: 'counted', run: () => calls++ };
+
+                const run = bench([{ name: 'group', variants: [counted] }], {
+                    args: [...QUICK, ...option],
+                    runtime: new FakeRuntime(),
+                    print: () => undefined
+                });
+
+                await expect(run).rejects.toThrow(
+                    `Expected a script to run again for ${option[0]}, as process.argv[1]`
+                );
+                expect(calls).toBe(0);
+            }
+        } finally {
+            process.argv = argv;
+        }
+    });
+
     it('writes the results as JSON to stdout for -, apart from the tables', async () => {
         const runtime = new FakeRuntime();
         const written: string[] = [];
