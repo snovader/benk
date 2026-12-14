@@ -521,6 +521,25 @@ describe('--v8-check', () => {
         ).toStrictEqual([unchecked, unchecked]);
     });
 
+    it('checks deoptimizations of a call after one that threw, which the script caught', async () => {
+        const { code, lines, stderr } = await runScriptWithCode(
+            join('test', 'fixtures', 'failed-call.ts'),
+            ['--v8-check', '--json', '-', ...QUICK]
+        );
+        // Only the second call returns, and writes its JSON
+        const result = JSON.parse(lines.join('\n')) as RunResult;
+
+        expect(code, stderr).toBe(0);
+        expect(result.groups.map(group => group.name)).toStrictEqual(['measures']);
+        // Windows buffers V8's traces, among which the timed rounds can't be placed
+        expect(result.v8Report?.check).toStrictEqual({
+            passed: true,
+            deoptimizationsChecked: process.platform !== 'win32',
+            maxBytecodeSize: null,
+            failures: []
+        });
+    });
+
     it('writes the report into the JSON, with what V8 did with each variant', async () => {
         const directory = await mkdtemp(join(tmpdir(), 'benk-'));
         try {

@@ -323,24 +323,31 @@ async function measureTraced(
     const measured: Group[] = [];
 
     writeMarker({ bench: call, event: 'start' });
-    const result = await measureGroups(
-        groups,
-        {
-            ...options,
-            onRounds: (group, rounds) => {
-                if (rounds === 'timed') {
-                    measured.push(group);
+    let result: RunResult;
+    try {
+        result = await measureGroups(
+            groups,
+            {
+                ...options,
+                onRounds: (group, rounds) => {
+                    if (rounds === 'timed') {
+                        measured.push(group);
+                    }
+                    writeMarker({
+                        bench: call,
+                        event: rounds,
+                        group: measured.length - 1
+                    });
                 }
-                writeMarker({
-                    bench: call,
-                    event: rounds,
-                    group: measured.length - 1
-                });
-            }
-        },
-        runtime
-    );
-    writeMarker({ bench: call, event: 'end' });
+            },
+            runtime
+        );
+    } finally {
+        // A call that throws, as a variant's run can, is done measuring too:
+        // without its end, each call that a script makes after catching it
+        // would overlap it, and go unchecked
+        writeMarker({ bench: call, event: 'end' });
+    }
 
     writeMarker({
         bench: call,
