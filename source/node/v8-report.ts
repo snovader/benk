@@ -320,7 +320,8 @@ const UNCHECKED: Record<Unchecked, string> = {
  * didn't check for deoptimizations, and why, where it didn't
  *
  * @param unchecked Why it didn't check for deoptimizations, or null where
- * it did.
+ * it did, as `check.deoptimizationsChecked` says. The caller takes both
+ * from whether it has the timed rounds' traces.
  */
 export function formatCheck(
     check: V8Check,
@@ -328,7 +329,7 @@ export function formatCheck(
     unchecked: Unchecked | null
 ): string[] {
     const notChecked =
-        check.deoptimizationsChecked || unchecked == null
+        unchecked == null
             ? []
             : [`  Deoptimizations weren't checked: ${UNCHECKED[unchecked]}.`];
     if (check.passed) {

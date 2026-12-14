@@ -467,8 +467,9 @@ async function traceScript(
     const variants =
         bench == null ? undefined : variantsV8(measured.groups, bench, log);
     const timed = timedGroups(measured.groups, bench);
-    // Why the check can't place this call's timed rounds, where it can't
-    const unchecked = bench == null ? 'unmarked' : bench.unplaced;
+    // Why the check has no timed rounds to check, from the same value that
+    // it takes its `deoptimizationsChecked` from, so that the two agree
+    const unchecked = timed == null ? (bench?.unplaced ?? 'unmarked') : null;
 
     const v8Report: V8Report = {
         script,
