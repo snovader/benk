@@ -98,7 +98,8 @@ let benchCalls = 0;
  *   the bytes out.
  *
  * @throws {TypeError} If an argument isn't one of the options, or a group is
- * malformed, as `measureGroups()` describes.
+ * malformed, as `measureGroups()` describes, or in a run of `--processes` of
+ * a benk-d8 of an older version of benk, before it measures.
  * @throws {RangeError} If a number is out of its range.
  * @throws {SyntaxError} If a filter isn't a regular expression.
  * @throws {Error} With `--processes` of more than 1, `--v8-report`,
@@ -256,7 +257,7 @@ function runBench(
  * with global symbols.
  */
 function d8Host(call: number): ScriptHost {
-    const processRun = shellValue(D8_PROCESS_RUN) as D8ProcessRun | undefined;
+    const processRun = processRunOf(shellValue(D8_PROCESS_RUN));
     const traced = Object.hasOwn(globalThis, Symbol.for(D8_TRACED_RUN));
 
     return {
@@ -286,6 +287,31 @@ function d8Host(call: number): ScriptHost {
                       recordCall(processRun.file, call, result);
                   }
     };
+}
+
+/**
+ * What benk-d8 tells a run of its `--processes`, or undefined outside one.
+ * A benk-d8 of an older version of benk set the symbol to `true`, and only
+ * in the runs after the first, which wrote their results through `--json`.
+ * Such a run would take itself for the first, call `after`, and record its
+ * calls in a file named `undefined`, in d8's working directory.
+ *
+ * @throws {TypeError} If the symbol's value isn't a `D8ProcessRun`, before
+ * the run measures.
+ */
+function processRunOf(value: unknown): D8ProcessRun | undefined {
+    if (value == null) {
+        return undefined;
+    }
+
+    const { file, first } = value as Partial<D8ProcessRun>;
+    if (typeof file !== 'string' || typeof first !== 'boolean') {
+        throw new TypeError(
+            `Expected benk-d8 of the version of benk that the script was built with, which tells each run of --processes where to record its calls, got ${JSON.stringify(value)}: rebuild the script with the same version of benk as benk-d8`
+        );
+    }
+
+    return { file, first };
 }
 
 /** The lines that this run of benk-d8's `--processes` has recorded */

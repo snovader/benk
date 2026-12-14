@@ -206,8 +206,6 @@ class NodeHost implements ScriptHost {
     readonly #command: CommandOptions;
     /** The number of the call of `bench()` in the process */
     readonly #call: number;
-    /** The script that the options run again, once `prepare()` has it */
-    #script: string | undefined;
 
     constructor(command: CommandOptions, call: number) {
         const processFile = processRunFile();
@@ -262,16 +260,25 @@ class NodeHost implements ScriptHost {
         return result;
     }
 
+    /**
+     * Checks, before measuring, that the process has a script to run again,
+     * where the options ask for one. `otherProcesses()` and `traceScript()`
+     * take the script themselves, rather than from this, so that they don't
+     * depend on the order of the host's calls.
+     */
     prepare(): void {
         const { processes, v8Report } = this.#command;
-        const again =
-            processes > 1 ? '--processes' : v8Report ? '--v8-report' : '';
-
-        this.#script = again ? scriptToRunAgain(again) : undefined;
+        if (processes > 1) {
+            scriptToRunAgain('--processes');
+        } else if (v8Report) {
+            scriptToRunAgain('--v8-report');
+        }
     }
 
     otherProcesses(): Promise<ProcessRun[]> {
-        return runInProcesses(this.#prepared(), process.argv.slice(2), {
+        const script = scriptToRunAgain('--processes');
+
+        return runInProcesses(script, process.argv.slice(2), {
             call: this.#call,
             processes: this.#command.processes
         });
@@ -280,7 +287,7 @@ class NodeHost implements ScriptHost {
     traceScript(result: RunResult): Promise<TracedScript> {
         const { v8Filter, v8Check, v8MaxBytecode } = this.#command;
 
-        return traceScript(this.#prepared(), result, {
+        return traceScript(scriptToRunAgain('--v8-report'), result, {
             call: this.#call,
             filter: v8Filter,
             check: v8Check,
@@ -298,11 +305,6 @@ class NodeHost implements ScriptHost {
         ) {
             process.exitCode = V8_CHECK_FAILED;
         }
-    }
-
-    /** The script to run again, which `prepare()` found before measuring */
-    #prepared(): string {
-        return this.#script as string;
     }
 }
 

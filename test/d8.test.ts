@@ -224,6 +224,17 @@ describe('D8Runtime', () => {
     });
 });
 
+/** Sets d8's global symbol, as benk-d8 does before the script, while `use` runs */
+async function withGlobal<T>(name: string, value: unknown, use: () => Promise<T>): Promise<T> {
+    const global = globalThis as Record<symbol, unknown>;
+    global[Symbol.for(name)] = value;
+    try {
+        return await use();
+    } finally {
+        delete global[Symbol.for(name)];
+    }
+}
+
 describe('bench of benk/d8', () => {
     const groups = (runtime: FakeRuntime): Group[] => [
         { name: 'first', variants: [runtime.variant('a', 50), runtime.variant('b', 100)] },
@@ -380,6 +391,28 @@ describe('bench of benk/d8', () => {
         expect(handed).toBe(result);
     });
 
+    it('rejects a run of --processes of an older benk-d8, before it measures', async () => {
+        let calls = 0;
+        const counted = { name: 'counted', run: () => calls++ };
+
+        // An older benk-d8 set the symbol to true in each run after the first
+        const run = withGlobal('benk.d8.processRun', true, () =>
+            bench([{ name: 'group', variants: [counted] }], {
+                args: FAKE_ARGS,
+                runtime: new FakeRuntime(),
+                print: () => undefined
+            })
+        );
+
+        await expect(run).rejects.toThrow(
+            new TypeError(
+                'Expected benk-d8 of the version of benk that the script was built with, which tells each run of --processes where to record its calls, got true: rebuild the script with the same version of benk as benk-d8'
+            )
+        );
+        await expect(run).rejects.toBeInstanceOf(TypeError);
+        expect(calls).toBe(0);
+    });
+
     it("rejects V8's report's options and mistaken arguments before it measures", async () => {
         for (const [args, error] of [
             [['--v8-report'], /no --v8-report in d8/],
@@ -429,17 +462,6 @@ describe('compareBuilds of benk/d8', () => {
         );
 
         return { result, made };
-    }
-
-    /** Sets d8's global symbol, as benk-d8 does before the script, while `use` runs */
-    async function withGlobal<T>(name: string, value: unknown, use: () => Promise<T>): Promise<T> {
-        const global = globalThis as Record<symbol, unknown>;
-        global[Symbol.for(name)] = value;
-        try {
-            return await use();
-        } finally {
-            delete global[Symbol.for(name)];
-        }
     }
 
     // Node runs d8's import of each build here, and on Windows it imports a file's URL rather

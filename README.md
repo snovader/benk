@@ -1770,7 +1770,9 @@ npx benk-d8 bench.mjs -- --processes 5
   the other processes' results too.
 - For multiple processes the bundle and benk-d8 must be of the same version of
   benk. If they differ, rebuild the script with the version of benk that
-  supplies benk-d8.
+  supplies benk-d8. A bundle older than benk-d8 records no calls, and benk-d8
+  says to rebuild it. A bundle newer than benk-d8 throws in the second run,
+  before it measures, and benk-d8 says that the run failed.
 - After the last run, benk-d8 prints the tables across processes of each call of
   `bench()`, in the calls' order, and writes each call's results where the
   script's `--json` says, with the other processes'. A file then has the last
