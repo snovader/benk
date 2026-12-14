@@ -5,7 +5,6 @@
 // or `--v8-report`: benk-d8 does, in d8, and prints the ratios across
 // processes, and V8's report, as Node's `bench()` does. `source/benk-d8.ts`
 // runs it with the process's arguments.
-import { spawn } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -13,6 +12,7 @@ import { firstBuildIn, withBuilds } from '#source/core/builds';
 import {
     buildsToCompare,
     parseOptions,
+    withoutOptions,
     type CommandOptions
 } from '#source/core/command-line';
 import { withProcesses } from '#source/core/processes';
@@ -27,9 +27,11 @@ import {
     D8_FIRST_BUILD,
     D8_PROCESS_RUN
 } from '#source/d8/process-run';
+import { checkNoV8Check } from '#source/d8/v8-check';
 import { resolveBuilds } from './builds.ts';
 import { inTemporaryDirectory, isMissing } from './child-run.ts';
 import { checkDirectory, writeJson } from './json-results.ts';
+import { runProcess } from './run-process.ts';
 import { reportTracedRun, runTracedInD8, type D8Run } from './traced-run.ts';
 import { parseLoggedVersion } from './v8-trace.ts';
 
@@ -39,29 +41,15 @@ export const D8_OPTION = '--d8=';
 /** The binary that runs the script without `--d8`, from the PATH */
 const DEFAULT_D8 = 'd8';
 
-/** Options of the script's that `parseOptions()` reads, by their names */
-interface OptionNames {
-    /** Options without a value, which `--no-` negates */
-    flags: Set<string>;
-    /** Options with a value, after `=` or in the next argument */
-    values: Set<string>;
-}
-
 /** The options that benk-d8 carries out, which d8 gets none of */
-const WRAPPER_OPTIONS: OptionNames = {
-    flags: new Set(['v8-report']),
-    values: new Set(['v8-filter', 'processes'])
-};
+const WRAPPER_OPTIONS = ['v8-report', 'v8-filter', 'processes'];
 
 /**
  * The options that a run of `--processes` gets none of: those of the
  * report, `--processes`, which d8 can't carry out, and `--json`, in whose
  * place benk-d8 names a file of its own
  */
-const PROCESS_RUN_OPTIONS: OptionNames = {
-    flags: WRAPPER_OPTIONS.flags,
-    values: new Set([...WRAPPER_OPTIONS.values, 'json'])
-};
+const PROCESS_RUN_OPTIONS = [...WRAPPER_OPTIONS, 'json'];
 
 /**
  * The options that the traced run gets none of: those of a run of
@@ -108,15 +96,8 @@ type D8Stdout = 'inherit' | 'stderr' | 'drop';
 export async function runD8Command(args: string[]): Promise<number> {
     const command = readCommand(args);
     const options = parseOptions(command.args);
-    const { json, processes, v8Report, v8Filter, v8Check, v8MaxBytecode } =
-        options;
-    if (v8Check) {
-        const option =
-            v8MaxBytecode == null ? '--v8-check' : '--v8-max-bytecode';
-        throw new Error(
-            `Expected no ${option} in benk-d8: V8's check needs Node's traced run, which reads where each variant's run starts, and marks the timed rounds`
-        );
-    }
+    const { json, processes, v8Report, v8Filter } = options;
+    checkNoV8Check(options);
     const run = await withBuildPaths(command, options);
     const print = json === '-' ? printError : printLine;
 
@@ -231,36 +212,6 @@ function scriptOptions(args: string[], script: number): string[] {
     }
 
     return args.slice(script + 2);
-}
-
-/**
- * The script's options without some of them, and their values. They're
- * those that `parseOptions()` read, so an option takes the next argument
- * for its value unless it has one after `=`, and a value after a space
- * doesn't start with `--`.
- */
-function withoutOptions(
-    args: string[],
-    { flags, values }: OptionNames
-): string[] {
-    const kept: string[] = [];
-
-    for (let at = 0; at < args.length; at++) {
-        const arg = args[at];
-        const equals = arg.indexOf('=');
-        const name = arg.startsWith('--')
-            ? arg.slice(2, equals === -1 ? undefined : equals)
-            : '';
-
-        if (values.has(name)) {
-            // Its value, unless it has it after `=`
-            at += equals === -1 ? 1 : 0;
-        } else if (!flags.has(name.replace(/^no-/, ''))) {
-            kept.push(arg);
-        }
-    }
-
-    return kept;
 }
 
 /** How `runInD8Processes()` runs the script, and where its output goes */
@@ -428,42 +379,33 @@ async function readResults(file: string, name: string): Promise<RunResult> {
  *
  * @throws {Error} If d8 can't be started, as when the PATH has no `d8`.
  */
-function runD8(
+async function runD8(
     { d8, flags, script, args }: D8Run,
     stdout: D8Stdout
 ): Promise<number> {
-    return new Promise((resolve, reject) => {
-        const child = spawn(d8, [...flags, script, '--', ...args], {
-            stdio: [
-                'inherit',
-                stdout === 'drop'
-                    ? 'ignore'
-                    : stdout === 'stderr'
-                      ? 2
-                      : 'inherit',
-                'inherit'
-            ]
-        });
+    try {
+        const { exit } = await runProcess(
+            d8,
+            [...flags, script, '--', ...args],
+            { stdin: 'inherit', stdout, stderr: 'inherit' }
+        );
 
-        child.on('error', error => {
-            reject(
-                new Error(
-                    `Expected to run d8, V8's shell, as ${d8}, got ${reasonOf(error)}: install it, as with brew install v8, or give the path of its binary with ${D8_OPTION}<path>`,
-                    { cause: error }
-                )
-            );
-        });
-        child.on('close', code => {
-            resolve(code ?? 1);
-        });
-    });
+        return typeof exit === 'number' ? exit : 1;
+    } catch (error) {
+        throw new Error(
+            `Expected to run d8, V8's shell, as ${d8}, got ${reasonOf(error)}: install it, as with brew install v8, or give the path of its binary with ${D8_OPTION}<path>`,
+            { cause: error }
+        );
+    }
 }
 
 /** What an error says, briefly: a system error's code, as ENOENT, or its message */
-function reasonOf(error: Error): string {
-    return 'code' in error && typeof error.code === 'string'
+function reasonOf(error: unknown): string {
+    return error instanceof Error &&
+        'code' in error &&
+        typeof error.code === 'string'
         ? error.code
-        : error.message;
+        : String(error);
 }
 
 function printLine(line: string): void {

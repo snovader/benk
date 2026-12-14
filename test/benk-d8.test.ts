@@ -107,11 +107,11 @@ describe('benk-d8', () => {
             ],
             [
                 [missing, D8_BUNDLE, '--', '--v8-check'],
-                "Error: Expected no --v8-check in benk-d8: V8's check needs Node's traced run"
+                "Error: Expected no --v8-check in d8, nor in benk-d8: V8's check needs Node's traced run"
             ],
             [
                 [missing, D8_BUNDLE, '--', '--v8-max-bytecode', '400'],
-                'Error: Expected no --v8-max-bytecode in benk-d8'
+                'Error: Expected no --v8-max-bytecode in d8, nor in benk-d8'
             ],
             [
                 [missing, D8_BUNDLE, '--', '--processes', '2', '--json', '/nowhere/results.json'],
@@ -552,6 +552,8 @@ async function writeScript(directory: string, name: string, code: string): Promi
         resolve: {
             alias: { '@snovader/benk/d8': fileURLToPath(import.meta.resolve('@snovader/benk/d8')) }
         },
+        // The bundle in dist/, which tsconfig.json doesn't include
+        tsconfig: false,
         logLevel: 'silent'
     });
 

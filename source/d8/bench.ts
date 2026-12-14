@@ -30,6 +30,7 @@ import type {
 import { D8_BUILDS, D8_FIRST_BUILD, D8_PROCESS_RUN } from './process-run.ts';
 import { D8Runtime } from './runtime.ts';
 import { D8_TRACED_RUN } from './traced-run.ts';
+import { checkNoV8Check } from './v8-check.ts';
 
 // The globals of d8 that `bench()` reads, which aren't in any of
 // TypeScript's libraries
@@ -148,25 +149,14 @@ export async function compareBuilds<M>(
  * @throws {Error} With `--processes` of more than 1, `--v8-report`,
  * `--v8-check` or an option that implies either.
  */
-function checkInD8({
-    processes,
-    v8Report,
-    v8Filter,
-    v8Check,
-    v8MaxBytecode
-}: CommandOptions): void {
+function checkInD8(command: CommandOptions): void {
+    const { processes, v8Report, v8Filter } = command;
     if (processes > 1) {
         throw new Error(
             `Expected no --processes ${processes} in d8, which can't start a process: run it with benk-d8, as benk-d8 bench.mjs -- --processes ${processes}`
         );
     }
-    if (v8Check) {
-        const option =
-            v8MaxBytecode == null ? '--v8-check' : '--v8-max-bytecode';
-        throw new Error(
-            `Expected no ${option} in d8, nor in benk-d8: V8's check needs Node's traced run, of a script that calls benk's bench()`
-        );
-    }
+    checkNoV8Check(command);
     if (v8Report) {
         throw new Error(
             `Expected no --v8-report${v8Filter == null ? '' : ' or --v8-filter'} in d8, which can't run the script again: run it with benk-d8, as benk-d8 bench.mjs -- --v8-report`

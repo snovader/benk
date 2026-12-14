@@ -25,6 +25,8 @@ interface Token {
     value: string | undefined;
     /** Whether the value came after `=`, in the same argument */
     inline: boolean;
+    /** The arguments that it's read from: `raw`, and a value after it */
+    args: string[];
 }
 
 /**
@@ -70,6 +72,37 @@ export function readArguments(
 }
 
 /**
+ * The arguments without those of some options, by their names, with their
+ * values, and with the `--no-` of a flag that's negated: what's left of
+ * arguments that `readArguments()` reads, for a run that takes the rest. A
+ * `--` that ends them is left out.
+ *
+ * @throws {TypeError} If an argument isn't a long option, or comes after
+ * `--`.
+ */
+export function withoutArguments(
+    args: string[],
+    spec: ArgumentSpec,
+    names: Set<string>
+): string[] {
+    const kept: string[] = [];
+    for (const token of tokenize(args, spec)) {
+        if (!names.has(optionOf(token, spec))) {
+            kept.push(...token.args);
+        }
+    }
+
+    return kept;
+}
+
+/** The option that a token sets: the flag that it negates, or else its name */
+function optionOf({ name }: Token, spec: ArgumentSpec): string {
+    const negated = name.startsWith('no-') ? name.slice(3) : undefined;
+
+    return negated != null && spec.flags.has(negated) ? negated : name;
+}
+
+/**
  * The options that the arguments name, in their order. It yields each
  * before it reads the next argument, so that the first argument that's
  * wrong, of any kind, is the one that an error names.
@@ -100,13 +133,26 @@ function* tokenize(
                 name,
                 raw: arg,
                 value: arg.slice(equals + 1),
-                inline: true
+                inline: true,
+                args: [arg]
             };
         } else if (spec.values.has(name) && at + 1 < args.length) {
             at++;
-            yield { name, raw: arg, value: args[at], inline: false };
+            yield {
+                name,
+                raw: arg,
+                value: args[at],
+                inline: false,
+                args: [arg, args[at]]
+            };
         } else {
-            yield { name, raw: arg, value: undefined, inline: false };
+            yield {
+                name,
+                raw: arg,
+                value: undefined,
+                inline: false,
+                args: [arg]
+            };
         }
     }
 }

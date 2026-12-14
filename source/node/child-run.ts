@@ -9,11 +9,11 @@
 // child takes the variable as its own only if the process that set it is its
 // parent, which `BENK_PARENT_PID` names: a process that the child starts is
 // an ordinary run, which prints, and writes to no file of this process's.
-import { spawn } from 'node:child_process';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { BuildName } from '#source/core/types';
+import { runProcess } from './run-process.ts';
 
 /**
  * The environment variable of a child run that names the process that
@@ -53,50 +53,32 @@ export interface ChildRun {
  *
  * @throws {Error} If the child exits with another code than 0.
  */
-export function runChild({
+export async function runChild({
     name,
     args,
     mark: [variable, value],
     stdout,
     firstBuild
 }: ChildRun): Promise<string> {
-    return new Promise((resolve, reject) => {
-        const child = spawn(process.execPath, args, {
-            env: {
-                ...process.env,
-                // A grandchild can start its own run with a new parent pid.
-                // Only the marker for that run belongs to the new child.
-                [TRACED_RUN]: undefined,
-                [PROCESS_RUN]: undefined,
-                [FIRST_BUILD]: firstBuild,
-                [variable]: value,
-                [PARENT]: String(process.pid)
-            },
-            stdio: [
-                'ignore',
-                stdout === 'collect' ? 'pipe' : 'ignore',
-                'inherit'
-            ]
-        });
-        const chunks: string[] = [];
-
-        child.stdout?.setEncoding('utf8');
-        child.stdout?.on('data', (chunk: string) => {
-            chunks.push(chunk);
-        });
-        child.on('error', reject);
-        child.on('close', (code, signal) => {
-            if (code === 0) {
-                resolve(chunks.join(''));
-            } else {
-                reject(
-                    new Error(
-                        `Expected ${name} to exit with 0, got ${code ?? signal}`
-                    )
-                );
-            }
-        });
+    const { stdout: output, exit } = await runProcess(process.execPath, args, {
+        env: {
+            ...process.env,
+            // A grandchild can start its own run with a new parent pid.
+            // Only the marker for that run belongs to the new child.
+            [TRACED_RUN]: undefined,
+            [PROCESS_RUN]: undefined,
+            [FIRST_BUILD]: firstBuild,
+            [variable]: value,
+            [PARENT]: String(process.pid)
+        },
+        stdout,
+        stderr: 'inherit'
     });
+    if (exit !== 0) {
+        throw new Error(`Expected ${name} to exit with 0, got ${exit}`);
+    }
+
+    return output;
 }
 
 /**

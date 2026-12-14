@@ -5,7 +5,6 @@
 // in Node records the source maps of its scripts before its `bench()`
 // returns, as `source-maps.ts` reads them, and marks its calls of `bench()`
 // among the traces, as `traced-markers.ts` describes.
-import { spawn } from 'node:child_process';
 import { readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { D8_TRACED_RUN } from '#source/d8/traced-run';
@@ -16,6 +15,7 @@ import {
     runChild,
     TRACED_RUN
 } from './child-run.ts';
+import { runProcess, type ProcessEnd } from './run-process.ts';
 import {
     readSourceMapFile,
     readSourceMaps,
@@ -245,16 +245,20 @@ export function runTracedInD8({
     return inTemporaryDirectory(async directory => {
         const log = join(directory, 'code.log');
         const traceFlags = [...TRACE_FLAGS, `${LOGFILE}${log}`];
-        const run = await collect(d8, [
-            // A user flag such as --module applies to the next script.
-            '-e',
-            `globalThis[Symbol.for('${D8_TRACED_RUN}')] = true`,
-            ...flags,
-            ...traceFlags,
-            script,
-            '--',
-            ...args
-        ]);
+        const run = await runProcess(
+            d8,
+            [
+                // A user flag such as --module applies to the next script.
+                '-e',
+                `globalThis[Symbol.for('${D8_TRACED_RUN}')] = true`,
+                ...flags,
+                ...traceFlags,
+                script,
+                '--',
+                ...args
+            ],
+            { stdout: 'collect', stderr: 'collect' }
+        );
 
         checkD8Run(run, script, traceFlags);
         return {
@@ -265,21 +269,13 @@ export function runTracedInD8({
     });
 }
 
-/** What a process wrote, and how it exited */
-interface CollectedRun {
-    stdout: string;
-    stderr: string;
-    /** Its exit code, or the signal that ended it */
-    exit: number | NodeJS.Signals | null;
-}
-
 /**
  * Checks that d8's traced run exited with 0, and knew each trace flag
  *
  * @throws {Error} If it didn't.
  */
 function checkD8Run(
-    { stdout, stderr, exit }: CollectedRun,
+    { stdout, stderr, exit }: ProcessEnd,
     script: string,
     traceFlags: string[]
 ): void {
@@ -463,37 +459,4 @@ async function readRecorded(path: string): Promise<Map<string, SourceMapFile>> {
 
     // Written by `recordSourceMaps()`, in the traced run
     return new Map(JSON.parse(text) as Array<[string, SourceMapFile]>);
-}
-
-/**
- * Runs a command with the arguments, and collects what it writes to stdout
- * and stderr, and how it exits
- *
- * @throws {Error} If it can't be started.
- */
-function collect(command: string, args: string[]): Promise<CollectedRun> {
-    return new Promise((resolve, reject) => {
-        const child = spawn(command, args, {
-            stdio: ['ignore', 'pipe', 'pipe']
-        });
-        const stdout: string[] = [];
-        const stderr: string[] = [];
-
-        child.stdout.setEncoding('utf8');
-        child.stdout.on('data', (chunk: string) => {
-            stdout.push(chunk);
-        });
-        child.stderr.setEncoding('utf8');
-        child.stderr.on('data', (chunk: string) => {
-            stderr.push(chunk);
-        });
-        child.on('error', reject);
-        child.on('close', (code, signal) => {
-            resolve({
-                stdout: stdout.join(''),
-                stderr: stderr.join(''),
-                exit: code ?? signal
-            });
-        });
-    });
 }

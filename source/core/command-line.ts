@@ -4,7 +4,11 @@
 // prints to no host's output itself: Node's `bench()` passes
 // `process.argv`'s arguments and the console, and d8's passes its
 // `arguments` and `print()`.
-import { readArguments, type ArgumentSpec } from './arguments.ts';
+import {
+    readArguments,
+    withoutArguments,
+    type ArgumentSpec
+} from './arguments.ts';
 import {
     measureGroups,
     DEFAULT_OPTIONS,
@@ -183,6 +187,18 @@ export function parseOptions(args: string[]): CommandOptions {
         v8Check,
         v8MaxBytecode
     };
+}
+
+/**
+ * A script's arguments without some of its options, by their names without
+ * `--`, as `withoutArguments()` leaves them out: for a run of the script
+ * that another process carries those options out for, as benk-d8 does
+ *
+ * @throws {TypeError} If an argument isn't an option, as `parseOptions()`
+ * throws.
+ */
+export function withoutOptions(args: string[], names: string[]): string[] {
+    return withoutArguments(args, OPTIONS, new Set(names));
 }
 
 /** The options of the command line that measure and describe a run */
