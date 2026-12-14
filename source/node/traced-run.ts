@@ -473,11 +473,14 @@ export function tracedRunOf(
     const key = tracedRunKey(script, args);
     let run = tracedRuns.get(key);
     if (run == null) {
-        // Reserved before it's awaited, so that an overlapping call awaits it
-        run = readTraced(script, args).catch((error: unknown) => {
-            tracedRuns.delete(key);
-            throw error;
-        });
+        // Reserved before it's awaited, so that an overlapping call awaits
+        // it. The run's output and code log are dropped once they're read.
+        run = runTraced(script, args)
+            .then(traced => readTracedRun(script, traced, {}))
+            .catch((error: unknown) => {
+                tracedRuns.delete(key);
+                throw error;
+            });
         tracedRuns.set(key, run);
     }
 
@@ -501,14 +504,6 @@ function tracedRunKey(script: string, args: string[]): string {
         process.cwd(),
         process.env
     ]);
-}
-
-/**
- * Runs and reads a traced run of a script, whose output and code log are
- * dropped once they're read
- */
-async function readTraced(script: string, args: string[]): Promise<TracedRun> {
-    return readTracedRun(script, await runTraced(script, args), {});
 }
 
 /**
