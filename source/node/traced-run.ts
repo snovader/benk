@@ -23,18 +23,14 @@ import {
     type SourceMaps
 } from './source-maps.ts';
 import { readTracedOutput, type MarkedOutput } from './traced-markers.ts';
+import { FunctionLog, type CollectedFunctions } from './v8-functions.ts';
 import {
     formatV8Report,
     isScriptUrl,
     reportFunctions,
-    tracedScripts,
-    type FunctionReport
+    tracedScripts
 } from './v8-report.ts';
-import {
-    parseCodeLog,
-    type FunctionAddress,
-    type LoggedFunction
-} from './v8-trace.ts';
+import { parseCodeLog } from './v8-trace.ts';
 
 /**
  * V8's flags of the traced run, in Node and in d8. The traces go to stdout,
@@ -340,7 +336,7 @@ export async function reportTracedRun(
         options
     );
 
-    return formatV8Report(reports, {
+    return formatV8Report(Array.from(reports.values()), {
         ...options,
         script,
         directory: process.cwd(),
@@ -352,11 +348,18 @@ export async function reportTracedRun(
 export interface TracedReport {
     /** V8's traces, placed by the run's markers where they're in order */
     marked: MarkedOutput;
-    /** The functions of V8's code log, by their addresses */
-    logged: Map<FunctionAddress, LoggedFunction>;
+    /**
+     * V8's code log, with the scripts' source maps, which describes the
+     * run's functions and deoptimizations
+     */
+    log: FunctionLog;
+    /** The source maps, which say which of them couldn't be read */
     sourceMaps: SourceMaps;
-    /** The functions that the report lists, which the filter selects */
-    reports: FunctionReport[];
+    /**
+     * The functions that the report lists, which the filter selects, by
+     * their addresses, in the report's order
+     */
+    reports: CollectedFunctions;
     /**
      * Whether a script is the benchmark's, or a module that it imports,
      * rather than Node's own, benk's, or code compiled from a string
@@ -396,16 +399,16 @@ export async function readTracedReport(
         tracedScripts(trace, logged),
         sourceMapFiles
     );
+    const log = new FunctionLog(logged, sourceMaps);
     const benk = benkDirectory();
-    const reports = reportFunctions(trace, logged, {
+    const reports = reportFunctions(log.collect(trace), {
         benkDirectory: benk,
-        filter,
-        sourceMaps
+        filter
     });
 
     return {
         marked,
-        logged,
+        log,
         sourceMaps,
         reports,
         isScript: url => isScriptUrl(url, benk)

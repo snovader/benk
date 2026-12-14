@@ -13,55 +13,24 @@
 import type {
     GroupResult,
     V8Counted,
-    V8Deoptimization,
     V8Function,
     V8FunctionReport,
-    V8Inlining,
-    V8Position,
     V8VariantDeoptimization,
     VariantV8
 } from '#source/core/types';
-import type { SourceMaps } from './source-maps.ts';
 import type { TracedBench, TracedVariant } from './traced-markers.ts';
 import {
-    collectFunctions,
-    originalOf,
-    type Counted,
-    type DeoptimizationReport,
-    type FunctionReport,
-    type InliningDecision,
-    type ReportedFunction,
-    type Tier
-} from './v8-report.ts';
+    describedFunction,
+    Counter,
+    type CollectedFunctions,
+    type FunctionLog
+} from './v8-functions.ts';
 import type {
     FunctionAddress,
     LoggedFunction,
     SourcePosition,
     V8Trace
 } from './v8-trace.ts';
-
-/** A function as the results have it */
-export function plainFunction(fn: ReportedFunction): V8Function {
-    return {
-        name: fn.name,
-        topLevel: fn.topLevel,
-        position: fn.position == null ? null : plainPosition(fn.position),
-        bytecodeSize: fn.bytecodeSize ?? null
-    };
-}
-
-/** What V8 did with a function, as the results have it */
-export function plainReport(report: FunctionReport): V8FunctionReport {
-    return {
-        ...plainFunction(report),
-        tiers: report.tiers.map(plainCounted(plainTier)),
-        deoptimizations: report.deoptimizations.map(
-            plainCounted(plainDeoptimization)
-        ),
-        callees: report.callees.map(plainCounted(plainInlining)),
-        callers: report.callers.map(plainCounted(plainInlining))
-    };
-}
 
 /** Where a variant measured in a group of the results was in the traced run */
 interface PairedVariant {
@@ -76,20 +45,18 @@ interface PairedVariant {
  * results, of the `bench()` call of the traced run that measured them. A
  * group of the traced run pairs with the results' group of the same index,
  * if it has the same name, and a variant with its variant of the same name.
- * A variant without a pair has null.
+ * A variant without a pair has null. The log describes the run's functions.
  */
 export function variantsV8(
     groups: GroupResult[],
     bench: TracedBench,
-    logged: Map<FunctionAddress, LoggedFunction>,
-    sourceMaps: SourceMaps | undefined
+    log: FunctionLog
 ): Array<Array<VariantV8 | null>> {
     const paired = pairVariants(groups, bench);
     const attribution = new Attribution(
         paired.flat().filter(variant => variant != null),
         bench,
-        logged,
-        sourceMaps
+        log
     );
 
     return paired.map(variants =>
@@ -119,10 +86,9 @@ function pairVariants(
 class Attribution {
     readonly #variants: PairedVariant[];
     readonly #bench: TracedBench;
-    readonly #logged: Map<FunctionAddress, LoggedFunction>;
-    readonly #original: (position: SourcePosition) => SourcePosition;
+    readonly #log: FunctionLog;
     /** What V8 did with each function in the `bench()` call */
-    readonly #functions: Map<FunctionAddress, FunctionReport>;
+    readonly #functions: CollectedFunctions;
     /** The functions at each `run`'s position, as the log has them */
     readonly #runs: Map<string, FunctionAddress[]>;
     /** The timer loops tied to each `run`, by its position */
@@ -131,23 +97,17 @@ class Attribution {
     constructor(
         variants: PairedVariant[],
         bench: TracedBench,
-        logged: Map<FunctionAddress, LoggedFunction>,
-        sourceMaps: SourceMaps | undefined
+        log: FunctionLog
     ) {
         this.#variants = variants;
         this.#bench = bench;
-        this.#logged = logged;
-        this.#original = originalOf(sourceMaps);
-        this.#functions = new Map(
-            collectFunctions(bench.trace, logged, sourceMaps).map(report => [
-                report.function,
-                report
-            ])
-        );
+        this.#log = log;
+        this.#functions = log.collect(bench.trace);
 
+        // By V8's own positions, as the traced run read each `run`'s
         const runs = runPositions(variants);
-        this.#runs = functionsAt(runs, logged);
-        this.#loops = new LoopTable(this.#runs, runs, logged).loops(
+        this.#runs = functionsAt(runs, log.logged());
+        this.#loops = new LoopTable(this.#runs, runs, log.logged()).loops(
             bench.trace
         );
     }
@@ -164,19 +124,10 @@ class Attribution {
 
         return {
             run: this.#runFunction(runs),
-            runTiers: merged(
-                runReports.flatMap(report => report.tiers),
-                plainTier
-            ),
+            runTiers: merged(runReports.flatMap(report => report.tiers)),
             loops: loops.length,
-            loopTiers: merged(
-                loopReports.flatMap(report => report.tiers),
-                plainTier
-            ),
-            inlining: merged(
-                loopReports.flatMap(report => report.callees),
-                plainInlining
-            ),
+            loopTiers: merged(loopReports.flatMap(report => report.tiers)),
+            inlining: merged(loopReports.flatMap(report => report.callees)),
             deoptimizations: this.#deoptimizations(
                 new Set(runs),
                 new Set(loops),
@@ -186,7 +137,7 @@ class Attribution {
         };
     }
 
-    #reports(addresses: FunctionAddress[]): FunctionReport[] {
+    #reports(addresses: FunctionAddress[]): V8FunctionReport[] {
         return addresses
             .map(address => this.#functions.get(address))
             .filter(report => report != null);
@@ -204,15 +155,11 @@ class Attribution {
 
         const report = this.#functions.get(first);
         if (report != null) {
-            return plainFunction(report);
+            return describedFunction(report);
         }
 
         // The log has each function at a `run`'s position
-        const logged = this.#logged.get(first) as LoggedFunction;
-        return plainFunction({
-            ...logged,
-            position: this.#original(logged.position)
-        });
+        return this.#log.function(first) as V8Function;
     }
 
     /**
@@ -238,13 +185,7 @@ class Attribution {
                 continue;
             }
 
-            const plain = {
-                code,
-                ...plainDeoptimization({
-                    ...deoptimization,
-                    positions: deoptimization.positions.map(this.#original)
-                })
-            };
+            const plain = { code, ...this.#log.deoptimization(deoptimization) };
             const key = JSON.stringify(plain);
             const known = counts.get(key);
             counts.set(key, {
@@ -425,52 +366,15 @@ function positionKey({ url, line, column }: SourcePosition): string {
     return `${url}\n${line}:${column}`;
 }
 
-/** Counted values as plain data, those that are alike counted together */
-function merged<T, P>(
-    counted: Array<Counted<T>>,
-    plain: (value: T) => P
-): Array<V8Counted<P>> {
-    const counts = new Map<string, V8Counted<P>>();
-    for (const { value, count } of counted) {
-        const plainValue = plain(value);
-        const key = JSON.stringify(plainValue);
-        counts.set(key, {
-            ...plainValue,
-            count: (counts.get(key)?.count ?? 0) + count
-        });
+/** Counted values of several functions, those that are alike counted together */
+function merged<T extends object>(
+    counted: Array<V8Counted<T>>
+): Array<V8Counted<T>> {
+    const counter = new Counter<Omit<V8Counted<T>, 'count'>>();
+    for (const { count, ...value } of counted) {
+        counter.add(value, JSON.stringify(value), count);
     }
 
-    return Array.from(counts.values());
-}
-
-function plainCounted<T, P>(
-    plain: (value: T) => P
-): (counted: Counted<T>) => V8Counted<P> {
-    return ({ value, count }) => ({ ...plain(value), count });
-}
-
-function plainTier({ tier, osr }: Tier): { tier: string; osr: boolean } {
-    return { tier, osr };
-}
-
-function plainInlining({
-    other,
-    inlined,
-    reason
-}: InliningDecision): V8Inlining {
-    return { function: plainFunction(other), inlined, reason: reason ?? null };
-}
-
-/** A deoptimization as the results have it */
-export function plainDeoptimization({
-    tier,
-    kind,
-    reason,
-    positions
-}: DeoptimizationReport): V8Deoptimization {
-    return { tier, kind, reason, positions: positions.map(plainPosition) };
-}
-
-function plainPosition({ url, line, column }: SourcePosition): V8Position {
-    return { url, line, column };
+    // What's left of a counted value without its count is the value
+    return counter.counts() as Array<V8Counted<T>>;
 }

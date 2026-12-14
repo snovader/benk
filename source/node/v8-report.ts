@@ -1,9 +1,9 @@
-// The report of `--v8-report`: what V8 did with each hot function of a
-// benchmark script, from the traces that `v8-trace.ts` parses. It names
-// each function by the code log, which has its position and the size of its
-// bytecode, and leaves out Node's functions and benk's, unless they
-// deoptimized in the script's code. Its positions are in the sources that a
-// script's source map names, as `source-maps.ts` reads them.
+// The report of `--v8-report`: which of a traced run's functions it lists,
+// and its lines. `v8-functions.ts` collects what V8 did with each function,
+// as the results have it, and this lists those of the script's own modules,
+// leaving out Node's functions and benk's, unless they deoptimized in the
+// script's code. It formats every line from the results, so that what the
+// report prints is what the JSON has.
 import { relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { formatBytes } from '#source/core/report';
@@ -12,77 +12,24 @@ import type {
     InliningLimits,
     V8Check,
     V8Counted,
+    V8Deoptimization,
     V8Failure,
+    V8Function,
+    V8FunctionReport,
+    V8Inlining,
+    V8Position,
     V8Tier,
     V8VariantDeoptimization,
     VariantResult
 } from '#source/core/types';
 import type { SourceMaps } from './source-maps.ts';
+import type { CollectedFunctions } from './v8-functions.ts';
 import type {
     Compilation,
-    Deoptimization,
     FunctionAddress,
     LoggedFunction,
-    SourcePosition,
-    TurbofanCompilation,
     V8Trace
 } from './v8-trace.ts';
-
-/** A function, as the report names it */
-export interface ReportedFunction {
-    function: FunctionAddress;
-    /** Its name, or '' */
-    name: string;
-    /** Whether it's a script's top level, rather than a function in it */
-    topLevel: boolean;
-    /**
-     * Where it starts, in the source that its script's source map names, or
-     * undefined if the code log hasn't the function
-     */
-    position: SourcePosition | undefined;
-    /** The size of its bytecode, if the code log or the traces have it */
-    bytecodeSize: number | undefined;
-}
-
-/** Something that happened, and how many times */
-export interface Counted<T> {
-    value: T;
-    count: number;
-}
-
-/** A tier that a function was compiled to */
-export interface Tier {
-    /** V8's name of the tier, such as `MAGLEV` or `TURBOFAN_JS` */
-    tier: string;
-    /** Whether it compiled a running loop, for on-stack replacement */
-    osr: boolean;
-}
-
-/** Turbofan's decision whether to inline a function into another */
-export interface InliningDecision {
-    /** The other function: the one called, or the one compiled */
-    other: ReportedFunction;
-    inlined: boolean;
-    /** Why it didn't, when V8 said */
-    reason: string | undefined;
-}
-
-/** A deoptimization of a function's optimized code */
-export type DeoptimizationReport = Omit<Deoptimization, 'function' | 'name'>;
-
-/** What V8 did with a function in the traced run */
-export interface FunctionReport extends ReportedFunction {
-    /** The compilations that completed, in the order of each tier's first */
-    tiers: Array<Counted<Tier>>;
-    deoptimizations: Array<Counted<DeoptimizationReport>>;
-    /**
-     * Its Turbofan compilations' decisions of the functions that it calls,
-     * counted by compilation
-     */
-    callees: Array<Counted<InliningDecision>>;
-    /** Other functions' Turbofan compilations' decisions of this one */
-    callers: Array<Counted<InliningDecision>>;
-}
 
 /** Which functions the report lists, and where it places them */
 export interface ReportOptions {
@@ -96,11 +43,6 @@ export interface ReportOptions {
      * writes them, or none if it lists all of them
      */
     filter?: RegExp;
-    /**
-     * The source maps of the scripts, whose sources the positions are put
-     * in, or none if the positions are V8's
-     */
-    sourceMaps?: SourceMaps;
 }
 
 /** How the report writes positions */
@@ -129,67 +71,32 @@ const TIER_NAMES: Record<string, string> = {
 };
 
 /**
- * The functions that the report lists, and what V8 did with each: those of
- * the script's own modules that V8 compiled, deoptimized or considered
- * inlining, and those of others, as benk's timer loops, that deoptimized
- * at a position in the script's code. The script's come first, each by
- * its position. A function that the code log doesn't have, whose script
- * can't be told, isn't listed, but named where it's inlined. With a filter,
- * it lists only those whose names match it.
+ * The functions that the report lists, of those collected from a run's
+ * traces, by their addresses, in the report's order: those of the script's
+ * own modules that V8 compiled, deoptimized or considered inlining, and
+ * those of others, as benk's timer loops, that deoptimized at a position in
+ * the script's code. The script's come first, each by its position. A
+ * function that the code log doesn't have, whose script can't be told,
+ * isn't listed, but named where it's inlined. With a filter, it lists only
+ * those whose names match it.
  *
- * Its positions are in the sources that the scripts' source maps name,
- * where they name one, and tell the script's modules from others by them.
+ * It tells the script's modules from others by the functions' positions,
+ * which are in the sources that the scripts' source maps name, where they
+ * name one.
  */
 export function reportFunctions(
-    trace: V8Trace,
-    logged: Map<FunctionAddress, LoggedFunction>,
-    { benkDirectory, filter, sourceMaps }: ReportOptions
-): FunctionReport[] {
+    collected: CollectedFunctions,
+    { benkDirectory, filter }: ReportOptions
+): CollectedFunctions {
     const isScript = (url: string): boolean => isScriptUrl(url, benkDirectory);
 
-    const reported = collectFunctions(trace, logged, sourceMaps).filter(
-        report => isReported(report, isScript, filter)
+    const reported = Array.from(collected).filter(
+        (entry): entry is [FunctionAddress, PlacedReport] =>
+            isReported(entry[1], isScript, filter)
     );
-    return reported.sort((a, b) => comparePlaces(a, b, isScript));
-}
-
-/**
- * What V8 did with each function that the traces name, by the order of its
- * first line, whether the report lists it or not. Its positions are in the
- * sources that the scripts' source maps name, where they name one.
- */
-export function collectFunctions(
-    trace: V8Trace,
-    logged: Map<FunctionAddress, LoggedFunction>,
-    sourceMaps?: SourceMaps
-): FunctionReport[] {
-    const original = originalOf(sourceMaps);
-    const functions = new FunctionTable(logged, tracedSizes(trace), original);
-
-    for (const compilation of trace.compilations) {
-        functions.of(compilation).addTier(compilation);
-    }
-    for (const deoptimization of trace.deoptimizations) {
-        functions.of(deoptimization).addDeoptimization({
-            ...deoptimization,
-            positions: deoptimization.positions.map(original)
-        });
-    }
-    for (const compilation of trace.turbofan) {
-        addDecisions(functions, compilation);
-    }
-
-    return functions.reports();
-}
-
-/**
- * The position in the source that a script's source map names, or the
- * position itself where there's none
- */
-export function originalOf(
-    sourceMaps: SourceMaps | undefined
-): (position: SourcePosition) => SourcePosition {
-    return position => sourceMaps?.original(position) ?? position;
+    return new Map(
+        reported.sort(([, a], [, b]) => comparePlaces(a, b, isScript))
+    );
 }
 
 /**
@@ -234,7 +141,7 @@ export function tracedScripts(
  * positions are its own.
  */
 export function formatV8Report(
-    reports: FunctionReport[],
+    reports: V8FunctionReport[],
     { script, directory, filter, sourceMaps, engine }: FormatOptions
 ): string[] {
     const where = engine == null ? '' : ` in ${engine}`;
@@ -331,8 +238,8 @@ function formatVariant(
                 isScript(callee.position?.url ?? '')
             )
             .map(
-                ({ function: callee, inlined, reason, count }) =>
-                    `${formatInlines(callee, inlined, reason, directory)}${formatCount(count)}`
+                decision =>
+                    `${formatCallee(decision, directory)}${formatCount(decision.count)}`
             ),
         ...v8.deoptimizations.map(
             deoptimization =>
@@ -347,7 +254,7 @@ function formatVariant(
 }
 
 /** The size of a function's bytecode, after its name */
-function formatSize(bytecodeSize: number | null | undefined): string {
+function formatSize(bytecodeSize: number | null): string {
     return bytecodeSize == null
         ? ''
         : `, ${formatBytes(bytecodeSize)} of bytecode`;
@@ -453,7 +360,7 @@ function formatFailure(failure: V8Failure, directory: string): string {
  * couldn't be read, which says why, and that its positions are its own
  */
 function unmappedNotes(
-    reports: FunctionReport[],
+    reports: V8FunctionReport[],
     sourceMaps: SourceMaps | undefined,
     directory: string
 ): string[] {
@@ -471,9 +378,9 @@ function unmappedNotes(
 }
 
 /** The scripts of the positions that the report writes */
-function placedScripts(reports: FunctionReport[]): Set<string> {
+function placedScripts(reports: V8FunctionReport[]): Set<string> {
     const scripts = new Set<string>();
-    const add = (position: SourcePosition | undefined): void => {
+    const add = (position: V8Position | null): void => {
         if (position != null) {
             scripts.add(position.url);
         }
@@ -481,11 +388,11 @@ function placedScripts(reports: FunctionReport[]): Set<string> {
 
     for (const report of reports) {
         add(report.position);
-        for (const { value } of [...report.callees, ...report.callers]) {
-            add(value.other.position);
+        for (const decision of [...report.callees, ...report.callers]) {
+            add(decision.function.position);
         }
-        for (const { value } of report.deoptimizations) {
-            value.positions.forEach(add);
+        for (const { positions } of report.deoptimizations) {
+            positions.forEach(add);
         }
     }
 
@@ -493,32 +400,25 @@ function placedScripts(reports: FunctionReport[]): Set<string> {
 }
 
 /** The lines of a function of the report */
-function formatFunction(report: FunctionReport, directory: string): string[] {
-    const size =
-        report.bytecodeSize == null
-            ? ''
-            : `, ${formatBytes(report.bytecodeSize)} of bytecode`;
-    const tiers = report.tiers.map(
-        ({ value, count }) => `${formatTier(value)}${formatCount(count)}`
-    );
+function formatFunction(report: V8FunctionReport, directory: string): string[] {
     const details = [
-        ...report.callees.map(({ value, count }) => ({
-            text: formatCallee(value, directory),
-            count
+        ...report.callees.map(decision => ({
+            text: formatCallee(decision, directory),
+            count: decision.count
         })),
-        ...report.callers.map(({ value, count }) => ({
-            text: formatCaller(value, directory),
-            count
+        ...report.callers.map(decision => ({
+            text: formatCaller(decision, directory),
+            count: decision.count
         })),
-        ...report.deoptimizations.map(({ value, count }) => ({
-            text: formatDeoptimization(value, directory),
-            count
+        ...report.deoptimizations.map(deoptimization => ({
+            text: formatDeoptimization(deoptimization, directory),
+            count: deoptimization.count
         }))
     ];
 
     return [
-        `${formatName(report, directory)}${size}`,
-        ...(tiers.length > 0 ? [`  compiled to ${tiers.join(', ')}`] : []),
+        `${formatName(report, directory)}${formatSize(report.bytecodeSize)}`,
+        ...formatTiers(report.tiers).map(tiers => `  ${tiers}`),
         ...countedLines(details)
     ];
 }
@@ -541,18 +441,9 @@ function countedLines(
     );
 }
 
-function formatCallee(
-    { other, inlined, reason }: InliningDecision,
-    directory: string
-): string {
-    return formatInlines(other, inlined, reason, directory);
-}
-
 /** Turbofan's decision whether to inline a function into the one compiled */
-function formatInlines(
-    callee: Named,
-    inlined: boolean,
-    reason: string | null | undefined,
+function formatCallee(
+    { function: callee, inlined, reason }: V8Inlining,
     directory: string
 ): string {
     const size =
@@ -564,17 +455,18 @@ function formatInlines(
     return `${verb} ${formatName(callee, directory)}${size}${formatReason(reason)}`;
 }
 
+/** Turbofan's decision whether to inline the function into another */
 function formatCaller(
-    { other, inlined, reason }: InliningDecision,
+    { function: caller, inlined, reason }: V8Inlining,
     directory: string
 ): string {
     const verb = inlined ? 'inlined into' : 'not inlined into';
 
-    return `${verb} ${formatName(other, directory)}${formatReason(reason)}`;
+    return `${verb} ${formatName(caller, directory)}${formatReason(reason)}`;
 }
 
 function formatDeoptimization(
-    { tier, kind, reason, positions }: DeoptimizationReport,
+    { tier, kind, reason, positions }: V8Deoptimization,
     directory: string
 ): string {
     const code = `${formatTier({ tier, osr: false })}'s code`;
@@ -586,14 +478,8 @@ function formatDeoptimization(
     return `deoptimized in ${code}: ${cause}${at === '' ? '' : `, at ${at}`}`;
 }
 
-/** A function as the report names it: by its report, or by the results */
-type Named = Pick<ReportedFunction, 'name' | 'topLevel'> & {
-    position?: SourcePosition | null;
-    bytecodeSize?: number | null;
-};
-
 /** A function's name, and its position if the code log has it */
-function formatName(fn: Named, directory: string): string {
+function formatName(fn: V8Function, directory: string): string {
     const name = displayName(fn);
 
     return fn.position == null
@@ -602,13 +488,16 @@ function formatName(fn: Named, directory: string): string {
 }
 
 /** A function's name as the report writes it, which its filter matches */
-function displayName({ name, topLevel }: Named): string {
+function displayName({
+    name,
+    topLevel
+}: Pick<V8Function, 'name' | 'topLevel'>): string {
     return topLevel ? '(top level)' : name || '(anonymous)';
 }
 
 /** A position, with its script as `formatPlace()` writes it */
 function formatPosition(
-    { url, line, column }: SourcePosition,
+    { url, line, column }: V8Position,
     directory: string
 ): string {
     return `${formatPlace(url, directory)}:${line}:${column}`;
@@ -624,11 +513,11 @@ function formatPlace(url: string, directory: string): string {
         : url || '<anonymous>';
 }
 
-function formatTier({ tier, osr }: Tier): string {
+function formatTier({ tier, osr }: V8Tier): string {
     return `${TIER_NAMES[tier] ?? tier}${osr ? ' (OSR)' : ''}`;
 }
 
-function formatReason(reason: string | null | undefined): string {
+function formatReason(reason: string | null): string {
     return reason == null ? '' : `: ${reason}`;
 }
 
@@ -647,45 +536,12 @@ export function isScriptUrl(url: string, benkDirectory: string): boolean {
 }
 
 /**
- * The sizes of bytecode that Turbofan's candidates have in the traces, for
- * functions that the code log has no size of, as Node's from its snapshot
- */
-function tracedSizes(trace: V8Trace): Map<FunctionAddress, number> {
-    const sizes = new Map<FunctionAddress, number>();
-    for (const { candidates } of trace.turbofan) {
-        for (const { function: address, bytecodeSize } of candidates) {
-            if (bytecodeSize != null) {
-                sizes.set(address, bytecodeSize);
-            }
-        }
-    }
-
-    return sizes;
-}
-
-/** Adds a Turbofan compilation's decisions to the functions on both sides */
-function addDecisions(
-    functions: FunctionTable,
-    compilation: TurbofanCompilation
-): void {
-    const compiled = functions.of(compilation);
-
-    for (const candidate of compilation.candidates) {
-        const callee = functions.of(candidate);
-        const { inlined, reason } = candidate;
-
-        compiled.addCallee({ other: callee.described(), inlined, reason });
-        callee.addCaller({ other: compiled.described(), inlined, reason });
-    }
-}
-
-/**
  * Whether the report lists a function: one of the script's, or one that
  * deoptimized at a position in the script's code, whose name matches the
  * filter, if there's one
  */
 function isReported(
-    report: FunctionReport,
+    report: V8FunctionReport,
     isScript: (url: string) => boolean,
     filter: RegExp | undefined
 ): report is PlacedReport {
@@ -698,14 +554,14 @@ function isReported(
 
     return (
         isScript(report.position.url) ||
-        report.deoptimizations.some(({ value }) =>
-            value.positions.some(at => isScript(at.url))
+        report.deoptimizations.some(({ positions }) =>
+            positions.some(at => isScript(at.url))
         )
     );
 }
 
 /** The report of a function whose position the code log has */
-type PlacedReport = FunctionReport & { position: SourcePosition };
+type PlacedReport = V8FunctionReport & { position: V8Position };
 
 /** Orders the script's functions first, then others, each by position */
 function comparePlaces(
@@ -719,122 +575,4 @@ function comparePlaces(
         first.line - second.line ||
         first.column - second.column
     );
-}
-
-/** The functions that the traces name, by address, as the report collects them */
-class FunctionTable {
-    readonly #logged: Map<FunctionAddress, LoggedFunction>;
-    readonly #tracedSizes: Map<FunctionAddress, number>;
-    readonly #original: (position: SourcePosition) => SourcePosition;
-    readonly #functions = new Map<FunctionAddress, FunctionBuilder>();
-
-    constructor(
-        logged: Map<FunctionAddress, LoggedFunction>,
-        tracedSizes: Map<FunctionAddress, number>,
-        original: (position: SourcePosition) => SourcePosition
-    ) {
-        this.#logged = logged;
-        this.#tracedSizes = tracedSizes;
-        this.#original = original;
-    }
-
-    /**
-     * The function at an address, with the name that the traces give it, and
-     * the size of bytecode that they print, where the log has neither, and
-     * its position in its source
-     */
-    of(traced: Pick<Compilation, 'function' | 'name'>): FunctionBuilder {
-        let fn = this.#functions.get(traced.function);
-        if (fn == null) {
-            const logged = this.#logged.get(traced.function);
-            fn = new FunctionBuilder({
-                function: traced.function,
-                name: logged?.name ?? traced.name,
-                topLevel: logged?.topLevel ?? false,
-                position:
-                    logged == null
-                        ? undefined
-                        : this.#original(logged.position),
-                bytecodeSize:
-                    logged?.bytecodeSize ??
-                    this.#tracedSizes.get(traced.function)
-            });
-            this.#functions.set(traced.function, fn);
-        }
-
-        return fn;
-    }
-
-    reports(): FunctionReport[] {
-        return Array.from(this.#functions.values(), fn => fn.build());
-    }
-}
-
-/** What V8 did with a function, as the traces tell it */
-class FunctionBuilder {
-    readonly #described: ReportedFunction;
-    readonly #tiers = new Counter<Tier>();
-    readonly #deoptimizations = new Counter<DeoptimizationReport>();
-    readonly #callees = new Counter<InliningDecision>();
-    readonly #callers = new Counter<InliningDecision>();
-
-    constructor(described: ReportedFunction) {
-        this.#described = described;
-    }
-
-    described(): ReportedFunction {
-        return this.#described;
-    }
-
-    addTier({ tier, osr }: Compilation): void {
-        this.#tiers.add(`${tier} ${osr}`, { tier, osr });
-    }
-
-    addDeoptimization({ tier, kind, reason, positions }: Deoptimization): void {
-        const key = JSON.stringify([tier, kind, reason, positions]);
-        this.#deoptimizations.add(key, { tier, kind, reason, positions });
-    }
-
-    addCallee(decision: InliningDecision): void {
-        this.#callees.add(decisionKey(decision), decision);
-    }
-
-    addCaller(decision: InliningDecision): void {
-        this.#callers.add(decisionKey(decision), decision);
-    }
-
-    build(): FunctionReport {
-        return {
-            ...this.#described,
-            tiers: this.#tiers.counts(),
-            deoptimizations: this.#deoptimizations.counts(),
-            callees: this.#callees.counts(),
-            callers: this.#callers.counts()
-        };
-    }
-}
-
-function decisionKey({ other, inlined, reason }: InliningDecision): string {
-    return JSON.stringify([other.function, inlined, reason ?? null]);
-}
-
-/** Counts values by a key, in the order of each key's first */
-class Counter<T> {
-    readonly #counts = new Map<string, { value: T; count: number }>();
-
-    add(key: string, value: T): void {
-        const counted = this.#counts.get(key);
-        if (counted == null) {
-            this.#counts.set(key, { value, count: 1 });
-        } else {
-            counted.count++;
-        }
-    }
-
-    counts(): Array<Counted<T>> {
-        return Array.from(this.#counts.values(), ({ value, count }) => ({
-            value,
-            count
-        }));
-    }
 }
