@@ -276,18 +276,18 @@ them: the author does.
   arrays for the rest of the process, as the README measures. `--no-strip-types`
   came in Node 24.12, and hypotes needs Node 24.13.1, which is why `engines`
   starts there. The tests add `--enable-source-maps`, so that a stack trace
-  points at the TypeScript lines. `prepack`'s `node scripts/require-yarn.ts`
-  keeps Node's own stripping. Import a module in a parent directory by a private
-  path of package.json's `imports`, as `#source/core/types`, rather than by
-  `../`, and an entry point by its name, `@snovader/benk`, `@snovader/benk/core`
-  or `@snovader/benk/d8`. oxlint checks each of these.
+  points at the TypeScript lines. Import a module in a parent directory by a
+  private path of package.json's `imports`, as `#source/core/types`, rather than
+  by `../`, and an entry point by its name, `@snovader/benk`,
+  `@snovader/benk/core` or `@snovader/benk/d8`. oxlint checks each of these.
 - Name TypeScript and JavaScript files and their folders in kebab-case, as
   `timed-variant.ts`, whatever they export. oxlint checks the files' names.
 - `yarn build` bundles the entry points and `benk-d8` into `dist/` with
-  rolldown, and tsc writes the declarations. In this repository, the package's
-  exports name the source, or the bundle with the `benk-dist` condition, which
-  `yarn test:dist` runs the tests on; the published package's, in
-  `publishConfig`, name the bundle.
+  rolldown, and tsc writes the declarations, through `tsconfig.dist.json`, which
+  lists the dist preset of `@snovader/tsconfig` last, as a preset after it would
+  set `noEmit` again. In this repository, the package's exports name the source,
+  or the bundle with the `benk-dist` condition, which `yarn test:dist` runs the
+  tests on; the published package's, in `publishConfig`, name the bundle.
 - The package's name is `@snovader/benk`, since npm refuses `benk` as too
   similar to other packages' names. The project, its command `benk-d8`, and what
   it names after itself, such as the `benk-dist` condition, stay benk.
@@ -381,5 +381,5 @@ them: the author does.
   new version.
 - Pack and publish only with Yarn, which replaces the exports and the bin with
   those of `publishConfig`. npm keeps the source's, which the package leaves
-  out, so `prepack` fails under any other package manager, in
-  `scripts/require-yarn.ts`.
+  out, so `prepack` fails under any other package manager, through the
+  `require-yarn` command of `@snovader/pack`.
