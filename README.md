@@ -851,7 +851,8 @@ What the other processes do:
    What it writes to stderr does, as an error does.
 5. A script that calls `bench()` more than once makes each call in each process.
    Each call of the first process takes the other processes' results from the
-   same runs, so the script runs n times in all.
+   same runs, so the script runs n times in all, and once more with
+   `--v8-report`.
 6. If a run in another process fails, or measures other groups or variants than
    the first, `bench()` writes the JSON without the other processes, and then
    throws.
@@ -864,7 +865,8 @@ With the other options:
   processes go to stderr, with the others.
 - `--v8-report` runs the traced run after the other processes, and prints the
   report after the tables across processes. The report is of one traced run, a
-  process of its own.
+  process of its own, which each call takes its report from, as
+  [The traced run](#the-traced-run) describes.
 
 Each process adds about as long as the script takes alone. These are 3 runs of
 each, on the same machine. The first two were run from this repository, with
@@ -1370,6 +1372,44 @@ every variant's rounds by 60% or more, and no note was found.
 
 A script in d8 gets the same report through the command `benk-d8`, as
 [In d8](#in-d8) describes.
+
+### The traced run
+
+The traced run is the whole script, run once more in a child Node process. Its
+calls of `bench()` measure as the first run's do, but print nothing, write no
+JSON, and don't call `after`. The script's other code runs in it too, such as
+code that writes files.
+
+A script that calls `bench()` more than once is traced once for all of its
+calls. The first call to ask starts the traced run, and calls that overlap it
+wait for the same run. Later calls take their reports from it. So the script
+runs twice in all, or n + 1 times with `--processes <n>`, unless its environment
+changes between calls, as below.
+
+The traced run marks each call's part of the traces. Some of a call's report is
+of that part, and some is of the whole run, with every call's functions:
+
+| Part of the report                                                         | Of                   |
+| -------------------------------------------------------------------------- | -------------------- |
+| The functions, with their tiers, inlining and deoptimizations              | The whole traced run |
+| The check of their sizes against Turbofan's limits and `--v8-max-bytecode` | The whole traced run |
+| Each variant's `run`, its timer loops and their deoptimizations            | The call's own part  |
+| The check of deoptimizations in the timed rounds                           | The call's own part  |
+
+Each call applies its own `--v8-filter`, `--v8-check` and `--v8-max-bytecode`.
+So a call's check can fail on a function that only another call runs. Narrow it
+with `--v8-filter`, or put the call in a script of its own.
+
+The traced run inherits the working directory and the environment. A later call
+takes its report from an earlier traced run only where both are as they were for
+that run. Otherwise it runs the script again with V8's traces, as after an
+`after` that sets a variable that the next call reads. Nothing else is compared:
+a later call that reads a file that an earlier `after` wrote takes its report
+from a run that read the file as it was before.
+
+If the traced run fails, the call that waited for it writes its results without
+the report, and throws. A script that catches the error and calls `bench()`
+again starts another traced run for that call.
 
 ### Reading the report
 

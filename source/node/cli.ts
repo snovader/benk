@@ -41,9 +41,9 @@ import { NodeRuntime } from './runtime.ts';
 import { writeMarker, type TracedGroup } from './traced-markers.ts';
 import {
     isTracedRun,
-    readTracedReport,
+    listedFunctions,
     recordSourceMaps,
-    runTraced
+    tracedRunOf
 } from './traced-run.ts';
 import { checkFunctions, timedGroups } from './v8-check.ts';
 import { readInliningLimits } from './v8-limits.ts';
@@ -85,10 +85,12 @@ let benchCalls = 0;
  *
  * With `--v8-report`, it runs the script again with V8's traces before it
  * writes the JSON, and prints a report of its hot functions, or of those
- * that `--v8-filter` selects, and of each variant's code. The results have
- * the report too. With `--v8-check`, it checks the report's functions, and
- * sets `process.exitCode` to `V8_CHECK_FAILED` if one fails, unless the
- * script has set another. It doesn't exit: the script's code after it runs.
+ * that `--v8-filter` selects, and of each variant's code. The script runs
+ * again once for all of its calls: a later call reports on its own part of
+ * the same traced run. The results have the report too. With
+ * `--v8-check`, it checks the report's functions, and sets
+ * `process.exitCode` to `V8_CHECK_FAILED` if one fails, unless the script
+ * has set another. It doesn't exit: the script's code after it runs.
  * Last, it calls the `after` option, with the `print` that printed the
  * tables, and the results.
  *
@@ -439,14 +441,18 @@ interface TraceOptions {
 }
 
 /**
- * Runs the script again with V8's traces, with the arguments of this
- * process, and returns the results with V8's report, and the report's lines:
- * of the functions that the filter selects, of each variant's code, of
- * Turbofan's limits, and of the check, if asked for. It takes the scripts'
- * source maps from the traced run, which read them before its `bench()`
- * returned. The script's code after `bench()` runs in the traced run too,
- * and may delete a bundle. It reads the source maps of other scripts after
- * the run.
+ * Takes V8's report of this call from the traced run of the script, with
+ * the arguments of this process, and returns the results with V8's report,
+ * and the report's lines: of the functions that the filter selects, of each
+ * variant's code, of Turbofan's limits, and of the check, if asked for.
+ *
+ * The traced run runs the whole script once for the calls of `bench()` in
+ * this process, as `tracedRunOf()` describes, and each call reports on its
+ * own part of it, with its own filter and check. It takes the scripts'
+ * source maps from the traced run, which read them before each of its
+ * `bench()` calls returned. The script's code after `bench()` runs in the
+ * traced run too, and may delete a bundle. It reads the source maps of other
+ * scripts after the run.
  *
  * @throws {Error} If the traced run fails, or its traces have none of V8's
  * compilations, or its log none of its functions, as when V8 changed their
@@ -457,9 +463,11 @@ async function traceScript(
     measured: RunResult,
     { call, filter, check, maxBytecodeSize }: TraceOptions
 ): Promise<TracedScript> {
-    const traced = await runTraced(script, process.argv.slice(2));
-    const { marked, log, sourceMaps, reports, isScript } =
-        await readTracedReport(script, traced, { filter });
+    const traced = await tracedRunOf(script, process.argv.slice(2));
+    const { marked, log, sourceMaps, isScript } = traced;
+    // The run's functions are shared by each call that reports on it. A
+    // copy keeps a call's results from changing those of another.
+    const reports = structuredClone(listedFunctions(traced, filter));
     const limits = await inliningLimits(check);
 
     // This call's part of the traced run, of its own groups
