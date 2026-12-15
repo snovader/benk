@@ -14,7 +14,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { npm, succeed, type Result } from '@snovader/pack';
-import { afterAll, describe, expect, it } from 'hypotes';
+import { afterAll, beforeAll, describe, expect, it } from 'hypotes';
 import type { RunResult } from '@snovader/benk';
 import { packedTarball } from './tarball.ts';
 
@@ -113,7 +113,9 @@ function installedCommand(name: string): string {
     return join(consumer, 'node_modules', '.bin', file);
 }
 
-installConsumer(packedTarball());
+// In a hook, rather than as the module loads, so that a setup that throws,
+// as for a missing tarball, still removes the consumer's directory
+beforeAll(() => installConsumer(packedTarball()));
 
 describe('the installed package', () => {
     it("resolves each entry point to its bundle in the consumer's node_modules", () => {
