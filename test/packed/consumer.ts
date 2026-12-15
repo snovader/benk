@@ -3,7 +3,13 @@
 // repository's conditions and hooks. `yarn test:consumer` runs it, apart
 // from the other tests, after `yarn pack:all`, or in CI on the tarball that
 // the Pack job packed, which is the one that a release publishes.
-import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import {
+    existsSync,
+    mkdtempSync,
+    realpathSync,
+    rmSync,
+    writeFileSync
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -97,6 +103,16 @@ function node(args: string[]): string {
     return succeed(process.execPath, args, { cwd: consumer, env: ENVIRONMENT });
 }
 
+/**
+ * The path of a command that npm installed in the consumer, from a package's
+ * `bin`: a link to its file, or on Windows a script that starts it
+ */
+function installedCommand(name: string): string {
+    const file = process.platform === 'win32' ? `${name}.cmd` : name;
+
+    return join(consumer, 'node_modules', '.bin', file);
+}
+
 installConsumer(packedTarball());
 
 describe('the installed package', () => {
@@ -145,6 +161,10 @@ describe('the installed package', () => {
     });
 
     it('runs benk-d8 as a command, which says what it needs', () => {
+        // `npm exec` runs a command that's installed globally where the
+        // consumer has none, so a tarball without its `bin` would pass
+        expect(existsSync(installedCommand('benk-d8'))).toBe(true);
+
         const { status, stdout, stderr } = npmInConsumer([
             'exec',
             '--offline',
