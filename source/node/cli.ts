@@ -45,7 +45,7 @@ import {
     recordSourceMaps,
     runTraced
 } from './traced-run.ts';
-import { checkFunctions } from './v8-check.ts';
+import { checkFunctions, timedGroups } from './v8-check.ts';
 import { readInliningLimits } from './v8-limits.ts';
 import {
     formatCheck,
@@ -53,6 +53,7 @@ import {
     formatV8Report,
     formatVariants,
     type FormatOptions,
+    type Unchecked,
     type VariantFormat
 } from './v8-report.ts';
 import { variantsV8 } from './v8-results.ts';
@@ -322,24 +323,31 @@ async function measureTraced(
     const measured: Group[] = [];
 
     writeMarker({ bench: call, event: 'start' });
-    const result = await measureGroups(
-        groups,
-        {
-            ...options,
-            onRounds: (group, rounds) => {
-                if (rounds === 'timed') {
-                    measured.push(group);
+    let result: RunResult;
+    try {
+        result = await measureGroups(
+            groups,
+            {
+                ...options,
+                onRounds: (group, rounds) => {
+                    if (rounds === 'timed') {
+                        measured.push(group);
+                    }
+                    writeMarker({
+                        bench: call,
+                        event: rounds,
+                        group: measured.length - 1
+                    });
                 }
-                writeMarker({
-                    bench: call,
-                    event: rounds,
-                    group: measured.length - 1
-                });
-            }
-        },
-        runtime
-    );
-    writeMarker({ bench: call, event: 'end' });
+            },
+            runtime
+        );
+    } finally {
+        // A call that throws, as a variant's run can, is done measuring too:
+        // without its end, each call that a script makes after catching it
+        // would overlap it, and go unchecked
+        writeMarker({ bench: call, event: 'end' });
+    }
 
     writeMarker({
         bench: call,
@@ -458,11 +466,10 @@ async function traceScript(
     const bench = marked.benches.get(call);
     const variants =
         bench == null ? undefined : variantsV8(measured.groups, bench, log);
-    // Each group's timed rounds, where the traces place them
-    const timed = bench?.timed?.map((trace, i) => ({
-        name: measured.groups.at(i)?.name ?? '',
-        trace
-    }));
+    const timed = timedGroups(measured.groups, bench);
+    // Why the check has no timed rounds to check, from the same value that
+    // it takes its `deoptimizationsChecked` from, so that the two agree
+    const unchecked = timed == null ? (bench?.unplaced ?? 'unmarked') : null;
 
     const v8Report: V8Report = {
         script,
@@ -482,7 +489,12 @@ async function traceScript(
 
     return {
         result,
-        lines: reportLines(result, { filter, sourceMaps, isScript })
+        lines: reportLines(result, {
+            filter,
+            sourceMaps,
+            isScript,
+            unchecked
+        })
     };
 }
 
@@ -505,12 +517,16 @@ async function inliningLimits(check: boolean): Promise<InliningLimits | null> {
 /**
  * The lines of V8's report: its functions, each group's variants, Turbofan's
  * limits, and the check, if there's one, with paths relative to the
- * directory that the script runs in
+ * directory that the script runs in. `unchecked` says why the check didn't
+ * check for deoptimizations, or is null where it did.
  */
 function reportLines(
     { groups, v8Report }: RunResult & { v8Report: V8Report },
-    options: Pick<FormatOptions, 'filter' | 'sourceMaps'> &
-        Pick<VariantFormat, 'isScript'>
+    {
+        unchecked,
+        ...options
+    }: Pick<FormatOptions, 'filter' | 'sourceMaps'> &
+        Pick<VariantFormat, 'isScript'> & { unchecked: Unchecked | null }
 ): string[] {
     const { script, functions, limits, check } = v8Report;
     const directory = process.cwd();
@@ -520,7 +536,7 @@ function reportLines(
         ...formatVariants(groups, { directory, isScript: options.isScript }),
         '',
         formatLimits(limits),
-        ...(check == null ? [] : formatCheck(check, directory))
+        ...(check == null ? [] : formatCheck(check, directory, unchecked))
     ];
 }
 
