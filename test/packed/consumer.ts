@@ -6,6 +6,7 @@
 import {
     existsSync,
     mkdtempSync,
+    readFileSync,
     realpathSync,
     rmSync,
     writeFileSync
@@ -16,14 +17,21 @@ import { pathToFileURL } from 'node:url';
 import { npm, succeed, type Result } from '@snovader/pack';
 import { afterAll, beforeAll, describe, expect, it } from 'hypotes';
 import type { RunResult } from '@snovader/benk';
-import { packedTarball } from './tarball.ts';
+import { packedTarball, REPOSITORY } from './tarball.ts';
 
-/** The package's entry points, as package.json's exports name them */
-const ENTRY_POINTS = [
-    '@snovader/benk',
-    '@snovader/benk/core',
-    '@snovader/benk/d8'
-];
+/** The package's manifest in the repository */
+interface Manifest {
+    name: string;
+    exports: Record<string, { 'benk-dist': string }>;
+}
+
+const manifest = JSON.parse(
+    readFileSync(join(REPOSITORY, 'package.json'), 'utf8')
+) as Manifest;
+const subpaths = Object.keys(manifest.exports);
+const specifiers = subpaths.map(
+    subpath => `${manifest.name}${subpath.slice(1)}`
+);
 
 /** A benchmark script, as the README's quick start writes one */
 const BENCH_SCRIPT = `import { bench } from '@snovader/benk';
@@ -123,30 +131,34 @@ describe('the installed package', () => {
             '--input-type=module',
             '--eval',
             'for (const specifier of process.argv.slice(1)) console.log(import.meta.resolve(specifier));',
-            ...ENTRY_POINTS
+            ...specifiers
         ]);
 
-        const installed = pathToFileURL(
-            join(consumer, 'node_modules', '@snovader', 'benk', 'dist')
-        ).href;
-        expect(resolved.trimEnd().split(/\r?\n/)).toStrictEqual(
-            ['index.js', 'core.js', 'd8.js'].map(file => `${installed}/${file}`)
+        // Yarn takes the installed exports from publishConfig. Compare them
+        // with the targets the bundle's tests use, so a wrong target in
+        // publishConfig fails even when the file exists.
+        const installed = join(consumer, 'node_modules', manifest.name);
+        const bundled = subpaths.map(
+            subpath =>
+                pathToFileURL(
+                    join(installed, manifest.exports[subpath]['benk-dist'])
+                ).href
         );
+        expect(resolved.trimEnd().split(/\r?\n/)).toStrictEqual(bundled);
     });
 
     it('exports bench() from the entry points of Node and d8, and the core without it', () => {
         const exported = node([
             '--input-type=module',
             '--eval',
-            'for (const specifier of process.argv.slice(1)) console.log(typeof (await import(specifier)).bench);',
-            ...ENTRY_POINTS
+            'for (const specifier of process.argv.slice(1)) console.log(specifier, typeof (await import(specifier)).bench);',
+            ...specifiers
         ]);
 
-        expect(exported.trimEnd().split(/\r?\n/)).toStrictEqual([
-            'function',
-            'undefined',
-            'function'
-        ]);
+        const types = exported.trimEnd().split(/\r?\n/);
+        expect(types).toContain('@snovader/benk function');
+        expect(types).toContain('@snovader/benk/core undefined');
+        expect(types).toContain('@snovader/benk/d8 function');
     });
 
     it('runs a benchmark script, from the bundle, which leaves the process as it was', () => {
