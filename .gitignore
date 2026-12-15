@@ -2,6 +2,7 @@
 
 node_modules
 /dist
+/packed
 /.yarn/*
 !/.yarn/patches
 !/.yarn/plugins

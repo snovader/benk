@@ -41,8 +41,29 @@ jobs:
       - name: Run type check
         run: yarn typecheck
 
+  # Packs the package once, with Yarn, which builds it and replaces its
+  # exports and bin with those of publishConfig, and checks that the tarball
+  # holds each file that its manifest names. The tests take this tarball on
+  # each platform and version of Node, and the release workflow publishes it,
+  # so what's published is what was tested.
+  pack:
+    name: Pack
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout GitHub repo
+        uses: actions/checkout@v7
+
+      - name: Prepare dependencies
+        uses: ./.github/actions/prepare-node-dependencies
+
+      # Uploads the tarball as the artifact `packed`, and prints its SHA-256
+      - name: Pack the package
+        uses: snovader/tooling/.github/actions/pack-packages@fba164ce16027d4c2861f8b928a1c935fcd3d2a2
+
   test:
     name: Test (${{ matrix.os }}, Node ${{ matrix.node_version }})
+    needs: pack
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     strategy:
@@ -74,16 +95,30 @@ jobs:
       - name: Run tests
         run: yarn test
 
-      # Builds the package, and runs the same tests on the bundle that's
-      # published
+      # Downloads the Pack job's tarball, prints its SHA-256, and names its
+      # directory in SNOVADER_PACKED for the steps after
+      - name: Take the packed package
+        uses: snovader/tooling/.github/actions/use-packed-packages@fba164ce16027d4c2861f8b928a1c935fcd3d2a2
+
+      # Empties dist/ and unpacks the tarball's build into it, which the
+      # benk-dist condition then imports
+      - name: Unpack the packed bundle
+        run: yarn unpack
+
+      # The same tests, on the bundle that's published
       - name: Run tests on the bundle
-        run: yarn test:dist
+        run: yarn test:bundle
+
+      # Installs the tarball with npm in a project outside the repository, and
+      # imports and runs it there with plain Node, as its users do
+      - name: Run tests on the installed package
+        run: yarn test:consumer
 
   # The check for the main branch's ruleset to require. It passes when every
   # job passed.
   checks:
     name: Checks
-    needs: [verify, test]
+    needs: [verify, pack, test]
     # Runs after a failure too, since GitHub counts a skipped required check as
     # passed
     if: always()

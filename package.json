@@ -76,11 +76,16 @@
     "format:write": "oxfmt",
     "lint:check": "oxlint",
     "lint:write": "oxlint --fix",
+    "pack:all": "yarn pack --out \"$PROJECT_CWD/packed/%s.tgz\"",
     "prepack": "require-yarn && yarn build",
     "test": "node --no-strip-types --import @snovader/node-hooks/register --enable-source-maps --test 'test/**/*.test.ts'",
-    "test:dist": "yarn build && NODE_OPTIONS=--conditions=benk-dist yarn test",
+    "test:bundle": "NODE_OPTIONS=--conditions=benk-dist yarn test",
+    "test:consumer": "node --no-strip-types --import @snovader/node-hooks/register --enable-source-maps --test test/packed/consumer.ts",
+    "test:dist": "yarn build && yarn test:bundle",
+    "test:packed": "yarn unpack && yarn test:bundle && yarn test:consumer",
     "test:watch": "node --no-strip-types --import @snovader/node-hooks/register --enable-source-maps --test --watch 'test/**/*.test.ts'",
-    "typecheck": "tsrs -p . --fast"
+    "typecheck": "tsrs -p . --fast",
+    "unpack": "node --no-strip-types --import @snovader/node-hooks/register test/packed/unpack.ts"
   },
   "devDependencies": {
     "@snovader/node-hooks": "^0.4.0",

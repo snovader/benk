@@ -2,8 +2,9 @@ name: Release
 
 # Publishes the package to npm when a release is published on GitHub, whose
 # tag names the version in package.json, as v1.2.3, once CI's checks pass on
-# the tag. npm's trusted publishing authenticates the job, rather than a
-# token, and the package carries the provenance of its build.
+# the tag. CI packs the package once and tests that tarball, which the job
+# then publishes as it is. npm's trusted publishing authenticates the job,
+# rather than a token, and the package carries the provenance of its build.
 
 on:
   release:
@@ -64,23 +65,24 @@ jobs:
       contents: read
       # For trusted publishing, and to sign the provenance
       id-token: write
+    # It checks out, installs and builds nothing: it publishes the tarball
+    # that CI's Pack job uploaded in this run, which CI's tests ran on
     steps:
-      - name: Checkout GitHub repo
-        uses: actions/checkout@v7
+      # Whose npm, 11.5.1 or later, exchanges the job's OIDC token for one
+      # that publishes the package, on npm's registry
+      - name: Use Node.js
+        uses: actions/setup-node@v7
         with:
-          persist-credentials: false
+          node-version: "26.x"
 
-      - name: Prepare dependencies
-        uses: ./.github/actions/prepare-node-dependencies
-
-      # `prepack` builds the package. With no npmAuthToken configured, Yarn
-      # exchanges the job's OIDC token for one that publishes the package.
-      - name: Publish to npm
-        run: yarn npm publish --provenance --tag "$DIST_TAG"
-        env:
+      # Fails unless the artifact holds the tarball of this package at the
+      # tag's version. Prints its SHA-256, and publishes it with npm, which
+      # takes a tarball as it is, where `yarn npm publish` would pack again.
+      - name: Publish the packed package
+        uses: snovader/tooling/.github/actions/publish-packed-package@fba164ce16027d4c2861f8b928a1c935fcd3d2a2
+        with:
+          name: ${{ needs.version.outputs.name }}
+          version: ${{ needs.version.outputs.version }}
           # A pre-release on GitHub goes under `next`, so that installing the
           # package without a version still gets the latest release
-          DIST_TAG: ${{ github.event.release.prerelease && 'next' || 'latest' }}
-          # npm's registry itself, rather than registry.yarnpkg.com, Yarn's
-          # default, which proxies it
-          YARN_NPM_PUBLISH_REGISTRY: https://registry.npmjs.org
+          dist-tag: ${{ github.event.release.prerelease && 'next' || 'latest' }}
