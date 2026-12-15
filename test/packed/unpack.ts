@@ -5,7 +5,7 @@
 // bundle's tests run with, resolves each entry point to an unpacked file.
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
-import { join, relative, sep } from 'node:path';
+import { basename, dirname, join, relative, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { readTarball, succeed } from '@snovader/pack';
 import { packedTarball, REPOSITORY } from './tarball.ts';
@@ -64,12 +64,19 @@ const tarball = packedTarball();
 const packed = distFilesOf(tarball);
 
 rmSync(DIST, { recursive: true, force: true });
+// By the tarball's name in its folder, as `readTarball()` reads it: Git for
+// Windows' GNU tar takes the drive of a Windows path for a remote host
 succeed(
     'tar',
-    ['-xzf', tarball, '-C', REPOSITORY, '--strip-components=1', 'package/dist'],
-    {
-        cwd: REPOSITORY
-    }
+    [
+        '-xzf',
+        basename(tarball),
+        '-C',
+        REPOSITORY,
+        '--strip-components=1',
+        'package/dist'
+    ],
+    { cwd: dirname(tarball) }
 );
 
 const unpacked = unpackedFiles();

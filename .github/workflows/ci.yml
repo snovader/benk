@@ -59,7 +59,7 @@ jobs:
 
       # Uploads the tarball as the artifact `packed`, and prints its SHA-256
       - name: Pack the package
-        uses: snovader/tooling/.github/actions/pack-packages@fba164ce16027d4c2861f8b928a1c935fcd3d2a2
+        uses: snovader/tooling/.github/actions/pack-packages@6f1dc097aad53d69fc8b670ba4e61bbcfffad4c8
 
   test:
     name: Test (${{ matrix.os }}, Node ${{ matrix.node_version }})
@@ -98,7 +98,7 @@ jobs:
       # Downloads the Pack job's tarball, prints its SHA-256, and names its
       # directory in SNOVADER_PACKED for the steps after
       - name: Take the packed package
-        uses: snovader/tooling/.github/actions/use-packed-packages@fba164ce16027d4c2861f8b928a1c935fcd3d2a2
+        uses: snovader/tooling/.github/actions/use-packed-packages@6f1dc097aad53d69fc8b670ba4e61bbcfffad4c8
 
       # Empties dist/ and unpacks the tarball's build into it, which the
       # benk-dist condition then imports

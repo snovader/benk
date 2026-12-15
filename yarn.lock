@@ -556,7 +556,7 @@ __metadata:
   dependencies:
     "@snovader/node-hooks": "npm:^0.4.0"
     "@snovader/oxc-config": "npm:^0.6.0"
-    "@snovader/pack": "npm:^0.1.0"
+    "@snovader/pack": "npm:^0.2.0"
     "@snovader/tsconfig": "npm:^0.2.0"
     "@types/node": "npm:^26.6.11"
     fast-check: "npm:^4.11.0"
@@ -604,13 +604,13 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@snovader/pack@npm:^0.1.0":
-  version: 0.1.0
-  resolution: "@snovader/pack@npm:0.1.0"
+"@snovader/pack@npm:^0.2.0":
+  version: 0.2.0
+  resolution: "@snovader/pack@npm:0.2.0"
   bin:
-    check-tarball: ./dist/check-tarball.js
-    require-yarn: ./dist/require-yarn.js
-  checksum: 10c0/d29abc557b774f65f876e6120bd5b0fd5a5f9fcc952b01f56b6efe5cc292025ccb8ccf0f75923921ce120afea9e5d24edd9adc19f4493097b0da51388ba1920b
+    check-tarball: dist/check-tarball.js
+    require-yarn: dist/require-yarn.js
+  checksum: 10c0/4d58040dd9f37d7cf9df446ab02a77b64d7f7dbf9632d0d373233225d5a77d5f3501de5746366e1034a10df72ac147c72987dd57e7810895be944760af2570c1
   languageName: node
   linkType: hard
 

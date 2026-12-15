@@ -5,9 +5,9 @@
 // the Pack job packed, which is the one that a release publishes.
 import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { run, succeed } from '@snovader/pack';
+import { npm, succeed, type Result } from '@snovader/pack';
 import { afterAll, describe, expect, it } from 'hypotes';
 import type { RunResult } from '@snovader/benk';
 import { packedTarball } from './tarball.ts';
@@ -60,28 +60,11 @@ const consumer = realpathSync(mkdtempSync(join(tmpdir(), 'benk-consumer-')));
 afterAll(() => rmSync(consumer, { recursive: true, force: true }));
 
 /**
- * The command that runs npm, and the arguments before its own. Windows has
- * npm as npm.cmd, a script that a process starts only through a shell, so
- * there it runs the npm that comes with Node, beside it, with Node.
+ * Runs npm in the consumer, to its end, with the consumer's environment. On
+ * Windows it's the npm beside Node, as npm.cmd starts only through a shell.
  */
-function npmCommand(): [string, string[]] {
-    if (process.platform !== 'win32') {
-        return ['npm', []];
-    }
-
-    const nodeFolder = dirname(process.execPath);
-    const cli = join(nodeFolder, 'node_modules', 'npm', 'bin', 'npm-cli.js');
-    return [process.execPath, [cli]];
-}
-
-/** Runs npm in the consumer, to its end */
-function npm(args: string[]): ReturnType<typeof run> {
-    const [command, before] = npmCommand();
-
-    return run(command, [...before, ...args], {
-        cwd: consumer,
-        env: ENVIRONMENT
-    });
+function npmInConsumer(args: string[]): Result {
+    return npm(args, { cwd: consumer, env: ENVIRONMENT });
 }
 
 /**
@@ -94,7 +77,7 @@ function installConsumer(tarball: string): void {
         `${JSON.stringify({ private: true, type: 'module' })}\n`
     );
 
-    const { status, stdout, stderr } = npm([
+    const { status, stdout, stderr } = npmInConsumer([
         'install',
         '--ignore-scripts',
         '--no-audit',
@@ -162,7 +145,7 @@ describe('the installed package', () => {
     });
 
     it('runs benk-d8 as a command, which says what it needs', () => {
-        const { status, stdout, stderr } = npm([
+        const { status, stdout, stderr } = npmInConsumer([
             'exec',
             '--offline',
             '--no',

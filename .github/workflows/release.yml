@@ -79,7 +79,7 @@ jobs:
       # tag's version. Prints its SHA-256, and publishes it with npm, which
       # takes a tarball as it is, where `yarn npm publish` would pack again.
       - name: Publish the packed package
-        uses: snovader/tooling/.github/actions/publish-packed-package@fba164ce16027d4c2861f8b928a1c935fcd3d2a2
+        uses: snovader/tooling/.github/actions/publish-packed-package@6f1dc097aad53d69fc8b670ba4e61bbcfffad4c8
         with:
           name: ${{ needs.version.outputs.name }}
           version: ${{ needs.version.outputs.version }}
