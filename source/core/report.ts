@@ -484,8 +484,8 @@ export function formatProcesses({ runs, groups }: Processes): string[] {
     const count = runs.length + 1;
     const description =
         count === 2
-            ? "In 2 processes, the first of them the run above, and the other its repeat: each variant's ratio in each, by the statistic that its group leads with in the first, and their range. Two ratios have no median, and their range holds a process's median ratio with 50% confidence: 3 processes give 75%."
-            : `In ${count} processes, the first of them the run above, and the others its repeats: each variant's ratio in each, by the statistic that its group leads with in the first, the median of the ${count} ratios, and their range.`;
+            ? "In 2 processes, the first of them the run above, and the other its repeat: each variant's ratio in each, by the same statistic across processes, and their range. For two ratios we omit the median. Their range holds a process's median ratio with 50% confidence: 3 processes give 75%."
+            : `In ${count} processes, the first of them the run above, and the others its repeats: each variant's ratio in each, by the same statistic across processes, the median of the ${count} ratios, and their range.`;
 
     return ['', description, ...groups.flatMap(formatGroupAcrossProcesses)];
 }
@@ -561,19 +561,13 @@ function formatProcessesRow(
     return `  ${name.padEnd(nameWidth)}${cells.join('')}`.trimEnd();
 }
 
-/**
- * A note for the processes whose group led with the other statistic than in
- * the first, in their own runs: their ratios in the table are by the
- * first's, from their rounds, and differ from those that their own tables
- * would have printed
- */
+/** Names the processes whose own tables used another statistic. */
 function formatOtherLeads(lead: Lead, leads: Lead[]): string[] {
     const other = leads.flatMap((own, i) => (own === lead ? [] : [i + 1]));
     if (other.length === 0) {
         return [];
     }
 
-    // Of the two statistics, the one that isn't the first's
     const own = leads[other[0] - 1];
     const [processes, their] =
         other.length === 1 ? ['process', 'its'] : ['processes', 'their'];
@@ -750,7 +744,7 @@ function describeComparison(loadedFirst: BuildName[]): string {
         count === 2
             ? 'and their range'
             : `the median of the ${count} ratios, and their range`;
-    return `Head against base in ${count} processes: each variant's ratio of head's time to base's in each, by the statistic that its pair leads with in the first, ${summary}. Processes ${processes('base')} loaded base first, and ${processes('head')} head first.`;
+    return `Head against base in ${count} processes: each variant's ratio of head's time to base's in each, by the same statistic across processes, ${summary}. Processes ${processes('base')} loaded base first, and ${processes('head')} head first.`;
 }
 
 /** A table of a group's variants across builds, and its notes */
@@ -974,7 +968,8 @@ function formatRatioCell(ratio: number | null): string {
     return ratio == null ? '–' : `${formatRatio(ratio)}×`;
 }
 
-function formatRatio(ratio: number): string {
+/** A ratio as the table writes it, without its ×, such as `5.08` or `0.52` */
+export function formatRatio(ratio: number): string {
     return toSignificant(ratio);
 }
 

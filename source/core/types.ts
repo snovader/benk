@@ -373,6 +373,47 @@ export interface GroupResult {
     variants: VariantResult[];
 }
 
+/**
+ * A variant's rounds, as another harness timed them, which
+ * `groupResultOf()` compares as `measureGroup()` compares its own
+ */
+export interface RecordedVariant {
+    name: string;
+    /** Whether it's the A/A copy of the reference, the group's first variant */
+    aa?: boolean;
+    /** The calls in each round */
+    repetitions: number;
+    /** The time per call of each round, in nanoseconds, in the rounds' order */
+    samples: number[];
+    /** The variant's position in each round, from 0 */
+    positions: number[];
+    /**
+     * The bytes that a call allocated on the heap, as the harness counts
+     * them, or null or missing where it doesn't. They decide the lead, as
+     * `chooseLead()` describes.
+     */
+    heapBytes?: number | null;
+    /**
+     * The bytes that a call allocated outside the heap, or null or missing
+     * where the harness doesn't count them
+     */
+    arrayBufferBytes?: number | null;
+}
+
+/** A group's rounds, as another harness timed them */
+export interface RecordedGroup {
+    name: string;
+    /** The statistic to compare by, or `'auto'`, as `Group`'s. Auto by default. */
+    lead?: Lead | 'auto';
+    /**
+     * The resolution of the harness's timer loops in nanoseconds, or null
+     * or missing where it has no estimate, as `GroupResult` describes
+     */
+    timerResolution?: number | null;
+    /** The reference first, then the others, and any A/A copy */
+    variants: RecordedVariant[];
+}
+
 /** The options that a run's results record */
 export interface RecordedOptions {
     rounds: number;
@@ -445,7 +486,7 @@ export interface VariantAcrossProcesses {
     role: Role;
     /**
      * Its ratio to the reference in each process, from the first, by the
-     * statistic that its group leads with in the first, or null if unmeasurable
+     * common statistic across processes, or null if unmeasurable
      */
     ratios: Array<number | null>;
     /**
@@ -467,8 +508,7 @@ export interface VariantAcrossProcesses {
 export interface GroupAcrossProcesses {
     name: string;
     /**
-     * The statistic that the group leads with in the first process, which
-     * each process's ratio is by
+     * The fastest round if every process leads with it, the median otherwise
      */
     lead: Lead;
     /**
@@ -553,8 +593,7 @@ export interface VariantAcrossBuilds {
     /** Its name, as both builds made it */
     variant: string;
     /**
-     * The statistic that its pair's group leads with in the first process,
-     * which each ratio is by
+     * The common statistic for this pair across processes
      */
     lead: Lead;
     /** Head's ratio to base in each process, from the first, or null */

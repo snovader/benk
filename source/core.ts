@@ -8,11 +8,14 @@ import type { Group, GroupResult, RunResult, Runtime } from './core/types.ts';
 
 export { DEFAULT_OPTIONS } from './core/measure.ts';
 export { chooseLead } from './core/lead.ts';
+export { groupResultOf } from './core/group-result.ts';
+export { groupsAcrossProcesses } from './core/processes.ts';
 export {
     describeRun,
     formatBytes,
     formatGroup,
     formatJson,
+    formatRatio,
     formatTime
 } from './core/report.ts';
 export { rotation } from './core/rotation.ts';

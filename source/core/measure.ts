@@ -1,28 +1,18 @@
 import { arrayBufferBytesPerCall } from './array-buffers.ts';
 import { timerResolutionOf } from './clock.ts';
+import { compareVariants, type Measured } from './group-result.ts';
 import { heapCounterOf } from './heap.ts';
-import { chooseLead, ratioByLead } from './lead.ts';
 import { rotation } from './rotation.ts';
-import {
-    changesOf,
-    medianInterval,
-    pairedRatios,
-    positionEffectOf,
-    summarize
-} from './statistics.ts';
+import { summarize } from './statistics.ts';
 import { TimedVariant } from './timed-variant.ts';
 import {
     RESULT_SCHEMA,
-    type Change,
     type Group,
     type GroupResult,
-    type Lead,
     type Role,
     type RunResult,
     type Runtime,
-    type Summary,
-    type Variant,
-    type VariantResult
+    type Variant
 } from './types.ts';
 
 /** How a group's variants are timed */
@@ -78,16 +68,6 @@ export const DEFAULT_OPTIONS: Required<MeasureOptions> = {
     aa: true,
     heap: true
 };
-
-/** What a group's measurement has of each variant before it's compared */
-interface Measured {
-    variant: TimedVariant;
-    samples: Float64Array;
-    positions: Int32Array;
-    summary: Summary;
-    heapBytes: number | null;
-    arrayBufferBytes: number | null;
-}
 
 /**
  * Measures groups whose names match the filter, one after another, and
@@ -206,7 +186,10 @@ export async function measureGroup(
     try {
         for (const [i, variant] of variants.entries()) {
             measured.push({
-                variant,
+                name: variant.name(),
+                role: variant.role(),
+                async: variant.isAsync(),
+                repetitions: variant.repetitions(),
                 samples: samples[i],
                 positions: positions[i],
                 summary: summarize(samples[i]),
@@ -245,21 +228,12 @@ export async function measureGroup(
         );
     }
 
-    const { lead, reason } = chooseLead(group.lead ?? 'auto', measured);
-    // Of the variants together, as load changes the rounds of all of them
-    const changes = changesOf(samples);
-
-    return {
+    return compareVariants({
         name: group.name,
-        lead,
-        leadReason: reason,
-        rounds,
+        lead: group.lead ?? 'auto',
         timerResolution,
-        change: changes.shared,
-        variants: measured.map((variant, i) =>
-            variantResult(variant, measured[0], lead, changes.variants[i])
-        )
-    };
+        variants: measured
+    });
 }
 
 /**
@@ -336,50 +310,6 @@ async function timeRounds(
     }
 
     return { samples, positions };
-}
-
-/**
- * A variant's results, with its ratio to the reference by the lead, and its
- * change against the other variants, as `changesOf()` finds it
- */
-function variantResult(
-    {
-        variant,
-        samples,
-        positions,
-        summary,
-        heapBytes,
-        arrayBufferBytes
-    }: Measured,
-    reference: Measured,
-    lead: Lead,
-    change: Change | null
-): VariantResult {
-    const role = variant.role();
-    const ratios = pairedRatios(samples, reference.samples);
-    ratios.sort();
-
-    const interval = role === 'reference' ? null : medianInterval(ratios);
-
-    return {
-        name: variant.name(),
-        role,
-        async: variant.isAsync(),
-        repetitions: variant.repetitions(),
-        samples: Array.from(samples),
-        positions: Array.from(positions),
-        summary,
-        change,
-        positionEffect: positionEffectOf(samples, positions),
-        ratio:
-            role === 'reference'
-                ? 1
-                : ratioByLead(lead, summary, reference.summary, ratios),
-        interval: interval?.every(Number.isFinite) ? interval : null,
-        heapBytes,
-        arrayBufferBytes,
-        v8: null
-    };
 }
 
 /**

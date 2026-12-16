@@ -529,7 +529,7 @@ describe('formatBuilds', () => {
 
         expect(lines.slice(0, 2)).toStrictEqual([
             '',
-            "Head against base in 4 processes: each variant's ratio of head's time to base's in each, by the statistic that its pair leads with in the first, the median of the 4 ratios, and their range. Processes 1 and 3 loaded base first, and 2 and 4 head first."
+            "Head against base in 4 processes: each variant's ratio of head's time to base's in each, by the same statistic across processes, the median of the 4 ratios, and their range. Processes 1 and 3 loaded base first, and 2 and 4 head first."
         ]);
         expect(lines.slice(3).map(line => line.trim().split(/\s{2,}/))).toStrictEqual([
             ['calls: 4 processes, by the median round'],

@@ -60,11 +60,8 @@ const MEDIAN_PROCESSES = 3;
 
 /**
  * A run's results with those of the script's runs in other processes, after
- * it, and each variant's ratio in every process, with their median, of 3
- * processes or more, and their range. Each ratio is by the statistic that its group leads with in the
- * first process, whose table names it. A process whose group leads with the
- * other statistic, as when its calls ran in another tier, gets the ratio
- * from its rounds, as `measureGroup()` compares them.
+ * it, and each variant's ratio in every process, as `groupsAcrossProcesses()`
+ * gives them
  *
  * @throws {Error} If a run's groups, or a group's variants, aren't the
  * first's, by their names and in their order, as when a script measures
@@ -74,24 +71,52 @@ export function withProcesses(
     first: RunResult,
     runs: ProcessRun[]
 ): RunResult & { processes: Processes } {
-    for (const [i, run] of runs.entries()) {
-        checkGroups(first.groups, run.groups, i + 2);
-    }
+    const groups = groupsAcrossProcesses([
+        first.groups,
+        ...runs.map(run => run.groups)
+    ]);
 
-    const groups = first.groups.map((group, i) =>
-        groupAcrossProcesses([group, ...runs.map(run => run.groups[i])])
-    );
     return { ...first, processes: { runs, groups } };
 }
 
-/** A group's ratios in each process, by the first process's lead */
+/**
+ * Each group's variants' ratios in every process, of the groups that each
+ * process measured, with their median, of 3 processes or more, and their
+ * range. Compare fastest rounds only if every process does. A process
+ * whose calls collect garbage or run in a slower tier can make the fastest
+ * round unrepresentative. Recompute the other processes' ratios from their
+ * paired rounds in that case, whichever process came first.
+ *
+ * @throws {Error} If there are no processes, or if a process's groups, or a
+ * group's variants, aren't the first's, by their names and in their order,
+ * as when a script measures other groups in another process.
+ */
+export function groupsAcrossProcesses(
+    processes: GroupResult[][]
+): GroupAcrossProcesses[] {
+    const [first] = processes;
+    if (first == null) {
+        throw new Error('Expected the groups of one process or more');
+    }
+    for (let i = 1; i < processes.length; i++) {
+        checkGroups(first, processes[i], i + 1);
+    }
+
+    return first.map((_, i) =>
+        groupAcrossProcesses(processes.map(groups => groups[i]))
+    );
+}
+
+/** A group's ratios in each process, by one statistic across all processes */
 function groupAcrossProcesses(groups: GroupResult[]): GroupAcrossProcesses {
-    const [{ name, lead, variants }] = groups;
+    const [{ name, variants }] = groups;
+    const leads = groups.map(group => group.lead);
+    const lead = leads.includes('median') ? 'median' : 'fastest';
 
     return {
         name,
         lead,
-        leads: groups.map(group => group.lead),
+        leads,
         variants: variants.map((_, i) =>
             variantAcrossProcesses(groups, i, lead)
         )
@@ -159,6 +184,17 @@ function checkGroups(
         if (expected.at(i) !== got.at(i)) {
             throw new Error(
                 `Expected process ${number} to measure the groups of the first, with the same variants, got ${got.at(i) ?? 'no group'} where the first has ${expected.at(i) ?? 'none'}`
+            );
+        }
+
+        const variants = first[i].variants;
+        if (
+            other[i].variants.some(
+                (variant, j) => variant.role !== variants[j].role
+            )
+        ) {
+            throw new Error(
+                `Expected process ${number} to use the same variant roles for ${expected[i]}`
             );
         }
     }
