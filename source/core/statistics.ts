@@ -726,8 +726,8 @@ function compareRanks(
 
 /**
  * A position in the round whose rounds took longer or shorter than a
- * variant's others, or null if none did. Each position has as many rounds,
- * as the rotation balances them. It compares the rounds in each position
+ * variant's others, or null if none did. Recorded rounds may omit positions
+ * that a full rotation would cover. It compares each observed position
  * with the others by their ranks, as Mann and Whitney's test does. Among
  * positions passing both the rank distance and median difference thresholds,
  * it takes the greatest distance, with the first position breaking a tie.
@@ -750,7 +750,7 @@ export function positionEffectOf(
     const order = orderByTime(samples);
     const ranks = ranksOf(samples, order);
     const rankSums: number[] = [];
-    const byPosition: number[][] = [];
+    const byPosition: Array<number[] | undefined> = [];
     for (const [offset, round] of order.entries()) {
         const position = positions[round];
         (byPosition[position] ??= []).push(offset);
@@ -760,6 +760,9 @@ export function positionEffectOf(
     let best: PositionEffect | null = null;
     let greatest = 0;
     for (const [position, offsets] of byPosition.entries()) {
+        if (offsets == null) {
+            continue;
+        }
         if (offsets.length === count) {
             return null;
         }

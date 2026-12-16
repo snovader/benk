@@ -84,6 +84,27 @@ describe('groupResultOf', () => {
         }
     );
 
+    it.each([
+        ['one round', [0]],
+        ['a fixed order', [0, 0, 0]],
+        ['a partial rotation', [0, 2]]
+    ])('compares samples from %s without inferring a position effect', (_, starts) => {
+        const variants = [0, 1, 2].map(index => ({
+            name: String(index),
+            repetitions: 10,
+            samples: starts.map(() => 10 * (index + 1)),
+            positions: starts.map(start => (start + index) % 3)
+        }));
+        const result = groupResultOf({ name: 'partial rotation', variants });
+
+        expect(result.variants.map(variant => variant.ratio)).toStrictEqual([1, 2, 3]);
+        expect(result.variants.map(variant => variant.positionEffect)).toStrictEqual([
+            null,
+            null,
+            null
+        ]);
+    });
+
     it('takes the first variant as the reference, and leaves out what the harness gave none of', () => {
         const result = groupResultOf(pair(8));
         const [a, b] = result.variants;
