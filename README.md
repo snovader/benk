@@ -772,7 +772,7 @@ sum 1,000 numbers: 36 rounds, by the median round (a call of 1 µs or more)
   reduce              7.12 µs    7.55 µs     7.1%    5.08×      4.99–5.20    32,040 B         0 B
   for loop A/A        1.44 µs    1.47 µs     3.1%    1.00×      1.00–1.01        16 B         0 B
 
-In 5 processes, the first of them the run above, and the others its repeats: each variant's ratio in each, by the statistic that its group leads with in the first, the median of the 5 ratios, and their range.
+In 5 processes, the first of them the run above, and the others its repeats: each variant's ratio in each, by the same statistic across processes, the median of the 5 ratios, and their range.
 
 sum 1,000 numbers: 5 processes, by the median round
                          1       2       3       4       5   median          range
@@ -790,14 +790,13 @@ another project and a load average near 5. The ratios of `reduce` ranged
 5.00–5.08 in this one, and 5.01–5.07 and 5.05–5.10 in the others, within its
 interval in the first process of each.
 
-Each ratio is by the statistic that its group leads with in the first process,
-whose table names it. A process whose group led with the other statistic, as
-when its calls ran in another tier, gets its ratio from its rounds, as the first
-process compares them. A note below the table names such a process, as its ratio
-then differs from the one that its own table would have printed:
+A group compares fastest rounds only when every process leads with them. If any
+process leads with the median, benk uses the median of the paired per-round
+ratios in every process. This keeps the result independent of process order. A
+note identifies processes whose own tables used a different statistic.
 
 ```text
-  process 3 led with the median round: its ratios here are by the fastest round, from its rounds
+  process 3 led with the fastest round: its ratios here are by the median round, from its rounds
 ```
 
 | Column or note                                                              | What it says                                                                                                                                                                                                                                                                                                                                                                            |
@@ -984,7 +983,7 @@ calls `reduce()`. Its build writes `dist/index.js`.
      base A/A            2.07 µs    2.18 µs     4.1%    1.01×      0.98–1.03    15,984 B         0 B
      base: two modes, 26 rounds near 2.13 µs and 10 near 2.28 µs
 
-   Head against base in 6 processes: each variant's ratio of head's time to base's in each, by the statistic that its pair leads with in the first, the median of the 6 ratios, and their range. Processes 1, 3 and 5 loaded base first, and 2, 4 and 6 head first.
+   Head against base in 6 processes: each variant's ratio of head's time to base's in each, by the same statistic across processes, the median of the 6 ratios, and their range. Processes 1, 3 and 5 loaded base first, and 2, 4 and 6 head first.
 
    1,000 numbers: 6 processes, by the median round
                             1       2       3       4       5       6   median          range
@@ -1079,7 +1078,7 @@ whether they change with the load order, and between processes.
 
 | Column or note                                       | What it says                                                                                                                            |
 | ---------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `1` to `6`                                           | Head's ratio to base in each process, by the statistic that its pair leads with in the first.                                           |
+| `1` to `6`                                           | Head's ratio to base in each process, by the same statistic across processes.                                                           |
 | **median**, **range**                                | As in [Across processes](#across-processes).                                                                                            |
 | **ratio**, **95% interval**, **A/A interval**        | With one process, head's ratio and the intervals for the median per-round ratios of head and the A/A copy to base.                      |
 | `head faster, beyond the A/A copy's noise`           | Head's interval lay below both 1 and the A/A interval in every process, or both sign tests described below found head faster.           |
@@ -1238,21 +1237,21 @@ results of `measureGroups()`. With more processes, `groups` are the first
 process's, and `processes` has the others', and each variant's ratios in all of
 them:
 
-| Field              | What it has                                                                                                                                                                                                                                                                     |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `processes.runs`   | The runs after the first, in the order that they ran: each one's `date`, `runtime` and `groups`, as the first's. A run's flags and process state can differ from the first's.                                                                                                   |
-| `processes.groups` | Each group's `name`, its `lead` in the first process, its `leads` in each process's own run, and its `variants`: each one's `name`, `role`, `ratios` in each process from the first, `intervals` in each, or `null` for none, `median`, or `null` for 2 processes, and `range`. |
+| Field              | What it has                                                                                                                                                                                                                                                                        |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `processes.runs`   | The runs after the first, in the order that they ran: each one's `date`, `runtime` and `groups`, as the first's. A run's flags and process state can differ from the first's.                                                                                                      |
+| `processes.groups` | Each group's `name`, its common `lead` across processes, its `leads` in each process's own run, and its `variants`: each one's `name`, `role`, `ratios` in each process from the first, `intervals` in each, or `null` for none, `median`, or `null` for 2 processes, and `range`. |
 
 `builds` is `null` for `bench()` and in the results of `measureGroups()`. With
 `compareBuilds()`, `groups` are the pairs of each variant of the builds, as
 [Comparing two builds](#comparing-two-builds) describes, and `builds` has the
 comparison:
 
-| Field                        | What it has                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `builds.base`, `builds.head` | Each build's `module`, as `--base` or `--head` named it, and the `url` of the module that the runtime loaded: its file's URL in Node, and its absolute path in d8.                                                                                                                                                                                                                                                                                                                 |
-| `builds.loadedFirst`         | The build that each process loaded first, `base` or `head`, from the first.                                                                                                                                                                                                                                                                                                                                                                                                        |
-| `builds.variants`            | For each of `groups`, in its order: the `group` and `variant` that it pairs, its `lead` in the first process, head's `ratios` and `intervals` in each process, the A/A copy's `aa.ratios` and `aa.intervals`, or `null` without it, the `differences` that each process showed, `faster`, `slower` or `within noise`, the `difference` that they showed together, the `median` and `range` of the ratios, and the `loadOrder`'s medians of each order and whether they're `apart`. |
+| Field                        | What it has                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `builds.base`, `builds.head` | Each build's `module`, as `--base` or `--head` named it, and the `url` of the module that the runtime loaded: its file's URL in Node, and its absolute path in d8.                                                                                                                                                                                                                                                                                                                    |
+| `builds.loadedFirst`         | The build that each process loaded first, `base` or `head`, from the first.                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `builds.variants`            | For each of `groups`, in its order: the `group` and `variant` that it pairs, its common `lead` across processes, head's `ratios` and `intervals` in each process, the A/A copy's `aa.ratios` and `aa.intervals`, or `null` without it, the `differences` that each process showed, `faster`, `slower` or `within noise`, the `difference` that they showed together, the `median` and `range` of the ratios, and the `loadOrder`'s medians of each order and whether they're `apart`. |
 
 A group's `timerResolution` is the shortest time that a timer loop of the
 runtime reads. benk estimates it once for each runtime, before a group's first

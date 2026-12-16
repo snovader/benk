@@ -486,7 +486,7 @@ export interface VariantAcrossProcesses {
     role: Role;
     /**
      * Its ratio to the reference in each process, from the first, by the
-     * statistic that its group leads with in the first, or null if unmeasurable
+     * common statistic across processes, or null if unmeasurable
      */
     ratios: Array<number | null>;
     /**
@@ -508,8 +508,7 @@ export interface VariantAcrossProcesses {
 export interface GroupAcrossProcesses {
     name: string;
     /**
-     * The statistic that the group leads with in the first process, which
-     * each process's ratio is by
+     * The fastest round if every process leads with it, the median otherwise
      */
     lead: Lead;
     /**
@@ -594,8 +593,7 @@ export interface VariantAcrossBuilds {
     /** Its name, as both builds made it */
     variant: string;
     /**
-     * The statistic that its pair's group leads with in the first process,
-     * which each ratio is by
+     * The common statistic for this pair across processes
      */
     lead: Lead;
     /** Head's ratio to base in each process, from the first, or null */

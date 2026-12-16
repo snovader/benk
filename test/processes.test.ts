@@ -74,7 +74,7 @@ describe('withProcesses', () => {
             const sorted = other.ratios.map(ratio => expectPresent(ratio)).sort((a, b) => a - b);
 
             expect(processes.runs).toStrictEqual(others.map(asRun));
-            expect(group.lead).toBe(first.groups[0].lead);
+            expect(group.lead).toBe(times.some(time => time >= 1000) ? 'median' : 'fastest');
             expect(group.leads).toStrictEqual(results.map(result => result.groups[0].lead));
             expect(group.variants.map(({ name, role }) => [name, role])).toStrictEqual([
                 ['base', 'reference'],
@@ -112,7 +112,7 @@ describe('withProcesses', () => {
         });
     });
 
-    it("takes the ratio of a process whose group leads with the other statistic from its rounds, by the first's", async () => {
+    it('uses paired ratios in every process when their leads differ', async () => {
         const times = [100, 300];
         const first = await measurePair(runtime => changing(runtime, 'other', times), {
             lead: 'fastest'
@@ -128,10 +128,8 @@ describe('withProcesses', () => {
         // Their own ratios differ: by the median, the second's is of the slow rounds
         expect(other.ratio).not.toBeCloseTo(other.summary.fastest / base.summary.fastest);
         expect(group.leads).toStrictEqual(['fastest', 'median']);
-        expect(ratios).toStrictEqual([
-            first.groups[0].variants[1].ratio,
-            other.summary.fastest / base.summary.fastest
-        ]);
+        expect(group.lead).toBe('median');
+        expect(ratios).toStrictEqual([other.ratio, other.ratio]);
     });
 
     it('throws for a process that measured other groups, or other variants', async () => {
@@ -236,7 +234,7 @@ describe('formatProcesses', () => {
 
         expect(lines).toStrictEqual([
             '',
-            "In 3 processes, the first of them the run above, and the others its repeats: each variant's ratio in each, by the statistic that its group leads with in the first, the median of the 3 ratios, and their range.",
+            "In 3 processes, the first of them the run above, and the others its repeats: each variant's ratio in each, by the same statistic across processes, the median of the 3 ratios, and their range.",
             '',
             'sum: 3 processes, by the fastest round',
             '                         1       2       3   median          range',
@@ -257,7 +255,7 @@ describe('formatProcesses', () => {
 
         expect(lines).toStrictEqual([
             '',
-            "In 2 processes, the first of them the run above, and the other its repeat: each variant's ratio in each, by the statistic that its group leads with in the first, and their range. Two ratios have no median, and their range holds a process's median ratio with 50% confidence: 3 processes give 75%.",
+            "In 2 processes, the first of them the run above, and the other its repeat: each variant's ratio in each, by the same statistic across processes, and their range. For two ratios we omit the median. Their range holds a process's median ratio with 50% confidence: 3 processes give 75%.",
             '',
             'sum: 2 processes, by the median round',
             '                         1       2          range',

@@ -185,6 +185,28 @@ describe('groupResultOf', () => {
 });
 
 describe('groupsAcrossProcesses', () => {
+    it.prop([fc.shuffledSubarray([990, 1010, 1020, 1030, 1040], { minLength: 5 })])(
+        'keeps the same median and range across process orders at the lead threshold',
+        times => {
+            const processes = times.map(time => [
+                groupResultOf(pair(6, { samples: [40, time, time, time, time, time] }))
+            ]);
+            const [group] = groupsAcrossProcesses(processes);
+            const other = group.variants[1];
+
+            expect(group.lead).toBe('median');
+            expect(other.ratios).toStrictEqual(times.map(time => time / 50));
+            expect(other.median).toBe(1020 / 50);
+            expect(other.range).toStrictEqual([990 / 50, 1040 / 50]);
+        }
+    );
+
+    it('rejects different A/A roles even if the variant names match', () => {
+        const first = groupResultOf(pair(6));
+        const other = groupResultOf(pair(6, { aa: true }));
+        expect(() => groupsAcrossProcesses([[first], [other]])).toThrow(/same variant roles/);
+    });
+
     it.prop([fc.array(fc.integer({ min: 5, max: 3000 }), { minLength: 1, maxLength: 5 })])(
         "gives each variant's ratios in each process as a run's processes give them",
         async times => {
