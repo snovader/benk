@@ -8,6 +8,12 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import type { SourceMaps } from '#source/node/source-maps';
+import {
+    FunctionLog,
+    type CollectedFunctions
+} from '#source/node/v8-functions';
+import { reportFunctions } from '#source/node/v8-report';
 import {
     parseCodeLog,
     parseTrace,
@@ -112,6 +118,36 @@ export function traced(
         trace: parseTrace(fixture(version, 'trace.txt', script)),
         logged: parseCodeLog(fixture(version, 'code.log', script))
     };
+}
+
+/** benk's directory in the fixtures, as `capture.ts` loaded it from its source */
+export const BENK_SOURCE = `${pathToFileURL(join(REPOSITORY, 'source')).href}/`;
+
+/** A run's traces and code log, and how a report lists its functions */
+export interface ListedRun {
+    trace: V8Trace;
+    logged: Map<FunctionAddress, LoggedFunction>;
+    /** benk's directory, or `BENK_SOURCE` */
+    benkDirectory?: string;
+    filter?: RegExp;
+    /** The source maps that place the positions, or none for V8's own */
+    sourceMaps?: SourceMaps;
+}
+
+/**
+ * The functions that the report lists of a run, by their addresses, in the
+ * report's order, as the traced run's report collects and lists them
+ */
+export function listedFunctions({
+    trace,
+    logged,
+    benkDirectory = BENK_SOURCE,
+    filter,
+    sourceMaps
+}: ListedRun): CollectedFunctions {
+    const collected = new FunctionLog(logged, sourceMaps).collect(trace);
+
+    return reportFunctions(collected, { benkDirectory, filter });
 }
 
 /**

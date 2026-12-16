@@ -4,8 +4,8 @@
 // `v8-report.ts` reports it, as `reportTracedRun()` puts them together. A run
 // in Node records the source maps of its scripts before its `bench()`
 // returns, as `source-maps.ts` reads them, and marks its calls of `bench()`
-// among the traces, as `traced-markers.ts` describes.
-import { spawn } from 'node:child_process';
+// among the traces, as `traced-markers.ts` describes, so that a process
+// runs it once for all of its calls, as `tracedRunOf()` keeps it.
 import { readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { D8_TRACED_RUN } from '#source/d8/traced-run';
@@ -16,6 +16,7 @@ import {
     runChild,
     TRACED_RUN
 } from './child-run.ts';
+import { runProcess, type ProcessEnd } from './run-process.ts';
 import {
     readSourceMapFile,
     readSourceMaps,
@@ -23,18 +24,14 @@ import {
     type SourceMaps
 } from './source-maps.ts';
 import { readTracedOutput, type MarkedOutput } from './traced-markers.ts';
+import { FunctionLog, type CollectedFunctions } from './v8-functions.ts';
 import {
     formatV8Report,
     isScriptUrl,
     reportFunctions,
-    tracedScripts,
-    type FunctionReport
+    tracedScripts
 } from './v8-report.ts';
-import {
-    parseCodeLog,
-    type FunctionAddress,
-    type LoggedFunction
-} from './v8-trace.ts';
+import { parseCodeLog } from './v8-trace.ts';
 
 /**
  * V8's flags of the traced run, in Node and in d8. The traces go to stdout,
@@ -245,16 +242,20 @@ export function runTracedInD8({
     return inTemporaryDirectory(async directory => {
         const log = join(directory, 'code.log');
         const traceFlags = [...TRACE_FLAGS, `${LOGFILE}${log}`];
-        const run = await collect(d8, [
-            // A user flag such as --module applies to the next script.
-            '-e',
-            `globalThis[Symbol.for('${D8_TRACED_RUN}')] = true`,
-            ...flags,
-            ...traceFlags,
-            script,
-            '--',
-            ...args
-        ]);
+        const run = await runProcess(
+            d8,
+            [
+                // A user flag such as --module applies to the next script.
+                '-e',
+                `globalThis[Symbol.for('${D8_TRACED_RUN}')] = true`,
+                ...flags,
+                ...traceFlags,
+                script,
+                '--',
+                ...args
+            ],
+            { stdout: 'collect', stderr: 'collect' }
+        );
 
         checkD8Run(run, script, traceFlags);
         return {
@@ -265,21 +266,13 @@ export function runTracedInD8({
     });
 }
 
-/** What a process wrote, and how it exited */
-interface CollectedRun {
-    stdout: string;
-    stderr: string;
-    /** Its exit code, or the signal that ended it */
-    exit: number | NodeJS.Signals | null;
-}
-
 /**
  * Checks that d8's traced run exited with 0, and knew each trace flag
  *
  * @throws {Error} If it didn't.
  */
 function checkD8Run(
-    { stdout, stderr, exit }: CollectedRun,
+    { stdout, stderr, exit }: ProcessEnd,
     script: string,
     traceFlags: string[]
 ): void {
@@ -338,29 +331,36 @@ export async function reportTracedRun(
     traced: TracedOutput,
     options: TracedReportOptions
 ): Promise<string[]> {
-    const { reports, sourceMaps } = await readTracedReport(
-        script,
-        traced,
-        options
-    );
+    const run = await readTracedRun(script, traced, options);
+    const reports = listedFunctions(run, options.filter);
 
-    return formatV8Report(reports, {
+    return formatV8Report(Array.from(reports.values()), {
         ...options,
         script,
         directory: process.cwd(),
-        sourceMaps
+        sourceMaps: run.sourceMaps
     });
 }
 
-/** What a traced run says, as V8's report reads it */
-export interface TracedReport {
+/**
+ * What a traced run says, as V8's report reads it, whichever functions a
+ * report lists of it
+ */
+export interface TracedRun {
     /** V8's traces, placed by the run's markers where they're in order */
     marked: MarkedOutput;
-    /** The functions of V8's code log, by their addresses */
-    logged: Map<FunctionAddress, LoggedFunction>;
+    /**
+     * V8's code log, with the scripts' source maps, which describes the
+     * run's functions and deoptimizations
+     */
+    log: FunctionLog;
+    /** The source maps, which say which of them couldn't be read */
     sourceMaps: SourceMaps;
-    /** The functions that the report lists, which the filter selects */
-    reports: FunctionReport[];
+    /**
+     * What V8 did with each function that the traces name, whether a report
+     * lists it or not, by their addresses
+     */
+    functions: CollectedFunctions;
     /**
      * Whether a script is the benchmark's, or a module that it imports,
      * rather than Node's own, benk's, or code compiled from a string
@@ -370,50 +370,140 @@ export interface TracedReport {
 
 /**
  * Reads a traced run's traces and code log, and the source maps of its
- * scripts, and lists the functions of the report, as `reportTracedRun()`
- * reports them. The markers of a run in Node place its traces, as
- * `readTracedOutput()` describes. A run in d8 writes none.
+ * scripts, and collects what V8 did with each function, which
+ * `listedFunctions()` lists for a report. The markers of a run in Node place
+ * its traces, as `readTracedOutput()` describes. A run in d8 writes none.
+ * What it returns keeps none of the run's output or code log.
  *
  * @throws {Error} If the traces have none of V8's compilations, or the log
  * none of its functions, as when V8 changed their formats.
  */
-export async function readTracedReport(
+export async function readTracedRun(
     script: string,
     { output, codeLog, sourceMapFiles }: TracedOutput,
-    { filter, engine }: TracedReportOptions
-): Promise<TracedReport> {
-    const marked = readTracedOutput(output);
-    const { trace } = marked;
-    const logged = parseCodeLog(codeLog);
-    if (trace.compilations.length === 0 || logged.size === 0) {
+    { engine }: Pick<TracedReportOptions, 'engine'>
+): Promise<TracedRun> {
+    const parsed = {
+        marked: readTracedOutput(output),
+        logged: parseCodeLog(codeLog)
+    };
+    const { trace } = parsed.marked;
+    if (trace.compilations.length === 0 || parsed.logged.size === 0) {
         // A line that V8 wrote of a compilation, which says what it wrote
         const line = output
             .split('\n')
             .find(text => text.startsWith('[completed compiling'));
         const writer = engine ?? `V8 ${process.versions.v8}`;
         throw new Error(
-            `Expected V8's compilations and functions in the traced run of ${script}, got ${trace.compilations.length} and ${logged.size}: ${writer} may write other formats${line == null ? '' : `, as ${line.trimEnd()}`}`
+            `Expected V8's compilations and functions in the traced run of ${script}, got ${trace.compilations.length} and ${parsed.logged.size}: ${writer} may write other formats${line == null ? '' : `, as ${line.trimEnd()}`}`
         );
     }
 
+    const { marked, logged } = ownCopy(parsed);
     const sourceMaps = await readSourceMaps(
-        tracedScripts(trace, logged),
+        tracedScripts(marked.trace, logged),
         sourceMapFiles
     );
+    const log = new FunctionLog(logged, sourceMaps);
     const benk = benkDirectory();
-    const reports = reportFunctions(trace, logged, {
-        benkDirectory: benk,
-        filter,
-        sourceMaps
-    });
 
     return {
         marked,
-        logged,
+        log,
         sourceMaps,
-        reports,
+        functions: log.collect(marked.trace),
         isScript: url => isScriptUrl(url, benk)
     };
+}
+
+/**
+ * A copy of what was parsed from a traced run's output and code log, which
+ * keeps neither. A name or a URL that the parsers cut from a line is a
+ * slice of the whole text to V8, which keeps the text for as long as the
+ * slice is kept. A traced run of `test/fixtures/v8/bench.ts`, read and kept
+ * as `tracedRunOf()` keeps it, kept 5.68 MB of heap with the slices, the
+ * code log's 5.6 MB among them, and 0.36 MB with the copy, which took
+ * 0.8 ms, on Node 26.15.0 on an Apple M2 Pro. The copy keeps an object that
+ * the traces share, as a deoptimization of a call's traces and its timed
+ * rounds', shared.
+ */
+function ownCopy<T>(parsed: T): T {
+    return structuredClone(parsed);
+}
+
+/**
+ * The functions of a traced run that a report lists, which the filter
+ * selects, by their addresses, in the report's order, as
+ * `reportFunctions()` lists them. They're the run's own objects.
+ */
+export function listedFunctions(
+    { functions }: TracedRun,
+    filter: RegExp | undefined
+): CollectedFunctions {
+    return reportFunctions(functions, {
+        benkDirectory: benkDirectory(),
+        filter
+    });
+}
+
+/**
+ * The traced runs of scripts in Node that this process has started, read,
+ * by what each ran, as `tracedRunKey()` says. Overlapping calls await the
+ * same run, and a later call takes what it read.
+ */
+const tracedRuns = new Map<string, Promise<TracedRun>>();
+
+/**
+ * Runs a script with V8's traces in a child Node process, as `runTraced()`
+ * does, and reads what it wrote, as `readTracedRun()` does: once for each
+ * script, arguments and flags of this process. The traced run runs the whole
+ * script, with each of its calls of `bench()`, and marks each call's part of
+ * the traces, so that each call of this process takes its own part of the
+ * same run, rather than running the script again.
+ *
+ * A run that fails isn't kept, so that a later call runs it again. A
+ * process that the traced run starts has runs of its own.
+ *
+ * @throws {Error} As `runTraced()` and `readTracedRun()` throw.
+ */
+export function tracedRunOf(
+    script: string,
+    args: string[]
+): Promise<TracedRun> {
+    const key = tracedRunKey(script, args);
+    let run = tracedRuns.get(key);
+    if (run == null) {
+        // Reserved before it's awaited, so that an overlapping call awaits
+        // it. The run's output and code log are dropped once they're read.
+        run = runTraced(script, args)
+            .then(traced => readTracedRun(script, traced, {}))
+            .catch((error: unknown) => {
+                tracedRuns.delete(key);
+                throw error;
+            });
+        tracedRuns.set(key, run);
+    }
+
+    return run;
+}
+
+/**
+ * What a traced run in Node runs, which tells it from another: the flags
+ * that this process was started with, which the run starts with too, the
+ * script and its arguments, and the working directory and environment that
+ * the run inherits as `runChild()` starts it. A script that changes either
+ * between its calls, as an `after` that sets a variable that selects the
+ * next call's implementation, gets a traced run of what it changed, as each
+ * call ran one before the runs were shared.
+ */
+function tracedRunKey(script: string, args: string[]): string {
+    return JSON.stringify([
+        process.execArgv,
+        script,
+        args,
+        process.cwd(),
+        process.env
+    ]);
 }
 
 /**
@@ -463,37 +553,4 @@ async function readRecorded(path: string): Promise<Map<string, SourceMapFile>> {
 
     // Written by `recordSourceMaps()`, in the traced run
     return new Map(JSON.parse(text) as Array<[string, SourceMapFile]>);
-}
-
-/**
- * Runs a command with the arguments, and collects what it writes to stdout
- * and stderr, and how it exits
- *
- * @throws {Error} If it can't be started.
- */
-function collect(command: string, args: string[]): Promise<CollectedRun> {
-    return new Promise((resolve, reject) => {
-        const child = spawn(command, args, {
-            stdio: ['ignore', 'pipe', 'pipe']
-        });
-        const stdout: string[] = [];
-        const stderr: string[] = [];
-
-        child.stdout.setEncoding('utf8');
-        child.stdout.on('data', (chunk: string) => {
-            stdout.push(chunk);
-        });
-        child.stderr.setEncoding('utf8');
-        child.stderr.on('data', (chunk: string) => {
-            stderr.push(chunk);
-        });
-        child.on('error', reject);
-        child.on('close', (code, signal) => {
-            resolve({
-                stdout: stdout.join(''),
-                stderr: stderr.join(''),
-                exit: code ?? signal
-            });
-        });
-    });
 }

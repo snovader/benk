@@ -1,12 +1,8 @@
-import {
-    groupsOfBuilds,
-    withComparison,
-    type Comparison
-} from '#source/core/builds';
+import { writeFile } from 'node:fs/promises';
+import { groupsOfBuilds, type Comparison } from '#source/core/builds';
 import {
     buildsToCompare,
     checkNoBuilds,
-    measureAndPrint,
     parseOptions,
     printedRunOptions,
     type BenchOptions,
@@ -14,18 +10,19 @@ import {
     type PrintedRunOptions
 } from '#source/core/command-line';
 import { measureGroups } from '#source/core/measure';
-import { withProcesses } from '#source/core/processes';
 import {
-    describeBuilds,
-    formatBuilds,
-    formatProcesses
-} from '#source/core/report';
+    runScript,
+    type RunRole,
+    type ScriptHost,
+    type TracedScript
+} from '#source/core/script-run';
 import type {
     BuildName,
     Group,
     GroupResult,
     GroupsOfBuild,
     InliningLimits,
+    ProcessRun,
     RunResult,
     Runtime,
     V8Report,
@@ -34,7 +31,7 @@ import type {
 } from '#source/core/types';
 import { firstBuildOfProcess, loadBuild, resolveBuilds } from './builds.ts';
 import { functionPositions } from './function-positions.ts';
-import { checkDirectory, writeJson } from './json-results.ts';
+import { checkDirectory } from './json-results.ts';
 import {
     processRunFile,
     recordProcessRun,
@@ -44,11 +41,11 @@ import { NodeRuntime } from './runtime.ts';
 import { writeMarker, type TracedGroup } from './traced-markers.ts';
 import {
     isTracedRun,
-    readTracedReport,
+    listedFunctions,
     recordSourceMaps,
-    runTraced
+    tracedRunOf
 } from './traced-run.ts';
-import { checkFunctions } from './v8-check.ts';
+import { checkFunctions, timedGroups } from './v8-check.ts';
 import { readInliningLimits } from './v8-limits.ts';
 import {
     formatCheck,
@@ -56,10 +53,10 @@ import {
     formatV8Report,
     formatVariants,
     type FormatOptions,
-    type FunctionReport,
+    type Unchecked,
     type VariantFormat
 } from './v8-report.ts';
-import { plainReport, variantsV8 } from './v8-results.ts';
+import { variantsV8 } from './v8-results.ts';
 
 /**
  * The exit code of a run whose V8 check failed, which `bench()` sets. It
@@ -88,10 +85,12 @@ let benchCalls = 0;
  *
  * With `--v8-report`, it runs the script again with V8's traces before it
  * writes the JSON, and prints a report of its hot functions, or of those
- * that `--v8-filter` selects, and of each variant's code. The results have
- * the report too. With `--v8-check`, it checks the report's functions, and
- * sets `process.exitCode` to `V8_CHECK_FAILED` if one fails, unless the
- * script has set another. It doesn't exit: the script's code after it runs.
+ * that `--v8-filter` selects, and of each variant's code. The script runs
+ * again once for all of its calls: a later call reports on its own part of
+ * the same traced run. The results have the report too. With
+ * `--v8-check`, it checks the report's functions, and sets
+ * `process.exitCode` to `V8_CHECK_FAILED` if one fails, unless the script
+ * has set another. It doesn't exit: the script's code after it runs.
  * Last, it calls the `after` option, with the `print` that printed the
  * tables, and the results.
  *
@@ -182,126 +181,134 @@ export async function compareBuilds<M>(
  * Runs groups as `bench()` describes, and compares builds as
  * `compareBuilds()` describes, if the groups are of their pairs
  */
-async function runBench(
+function runBench(
     groups: Iterable<Group>,
     command: CommandOptions,
     options: BenchOptions,
     call: number,
     comparison?: Comparison
 ): Promise<RunResult> {
-    const { json, processes, v8Report, v8Filter, v8Check, v8MaxBytecode } =
-        command;
-    const measure = printedRunOptions(command);
-    const runtime = options.runtime ?? defaultRuntime();
-    if (isTracedRun()) {
-        // The process that runs this one prints the report, and the results
-        const result = await measureTraced(groups, measure, runtime, call);
-        await recordSourceMaps();
-        return compared(result, comparison);
+    return runScript(groups, {
+        command,
+        measure: printedRunOptions(command),
+        options,
+        runtime: options.runtime ?? defaultRuntime(),
+        host: new NodeHost(command, call),
+        comparison
+    });
+}
+
+/**
+ * What Node does for a call of `bench()`: it prints with the console,
+ * writes files, and runs the process's entry script again, in other
+ * processes for `--processes`, and with V8's traces for `--v8-report`
+ */
+class NodeHost implements ScriptHost {
+    readonly role: RunRole;
+    readonly record: ((result: RunResult) => void) | undefined;
+    readonly #command: CommandOptions;
+    /** The number of the call of `bench()` in the process */
+    readonly #call: number;
+
+    constructor(command: CommandOptions, call: number) {
+        const processFile = processRunFile();
+
+        this.role = isTracedRun() ? 'traced' : processFile ? 'repeat' : 'first';
+        this.record = processFile
+            ? result => {
+                  recordProcessRun(processFile, call, result);
+              }
+            : undefined;
+        this.#command = command;
+        this.#call = call;
     }
 
-    const preface =
-        comparison == null
-            ? []
-            : [
-                  describeBuilds(
-                      modulesOf(comparison),
-                      comparison.first,
-                      measure.aa
-                  )
-              ];
-    const processFile = processRunFile();
-    if (processFile) {
-        // Formats the tables, as the first process does between groups, and
-        // drops them: the first process prints, and writes the results
-        const result = await measureAndPrint(
+    print(line: string): void {
+        console.log(line);
+    }
+
+    printError(line: string): void {
+        console.error(line);
+    }
+
+    write(text: string): void {
+        process.stdout.write(text);
+    }
+
+    checkJsonFile(path: string): Promise<void> {
+        return checkDirectory(path);
+    }
+
+    writeJsonFile(path: string, json: string): Promise<void> {
+        return writeFile(path, json);
+    }
+
+    /**
+     * Measures with the traced run's markers, and then reads the source
+     * maps of the scripts that V8 compiled, for the process that reports
+     */
+    async measureTraced(
+        groups: Iterable<Group>,
+        options: PrintedRunOptions,
+        runtime: Runtime
+    ): Promise<RunResult> {
+        const result = await measureTraced(
             groups,
-            measure,
+            options,
             runtime,
-            drop,
-            preface
+            this.#call
         );
-        recordProcessRun(processFile, call, result);
-        return compared(result, comparison);
+        await recordSourceMaps();
+
+        return result;
     }
 
-    const toStdout = json === '-';
-    const print =
-        options.print ??
-        (toStdout ? printError : (line: string) => console.log(line));
-    if (json != null && !toStdout) {
-        await checkDirectory(json);
-    }
-    const again = processes > 1 ? '--processes' : v8Report ? '--v8-report' : '';
-    const script = again ? scriptToRunAgain(again) : undefined;
-
-    const measured = await measureAndPrint(
-        groups,
-        measure,
-        runtime,
-        print,
-        preface
-    );
-
-    // The comparison in this process, which the JSON has if the others fail
-    let result = compared(measured, comparison);
-    let report: string[] = [];
-    try {
-        if (script != null && processes > 1) {
-            const runs = await runInProcesses(script, process.argv.slice(2), {
-                call,
-                processes
-            });
-            const repeated = withProcesses(measured, runs);
-            result = compared(repeated, comparison);
-            if (comparison == null) {
-                for (const line of formatProcesses(repeated.processes)) {
-                    print(line);
-                }
-            }
+    /**
+     * Checks, before measuring, that the process has a script to run again,
+     * where the options ask for one. `otherProcesses()` and `traceScript()`
+     * take the script themselves, rather than from this, so that they don't
+     * depend on the order of the host's calls.
+     */
+    prepare(): void {
+        const { processes, v8Report } = this.#command;
+        if (processes > 1) {
+            scriptToRunAgain('--processes');
+        } else if (v8Report) {
+            scriptToRunAgain('--v8-report');
         }
-        if (result.builds != null) {
-            for (const line of formatBuilds(result.builds)) {
-                print(line);
-            }
+    }
+
+    otherProcesses(): Promise<ProcessRun[]> {
+        const script = scriptToRunAgain('--processes');
+
+        return runInProcesses(script, process.argv.slice(2), {
+            call: this.#call,
+            processes: this.#command.processes
+        });
+    }
+
+    traceScript(result: RunResult): Promise<TracedScript> {
+        const { v8Filter, v8Check, v8MaxBytecode } = this.#command;
+
+        return traceScript(scriptToRunAgain('--v8-report'), result, {
+            call: this.#call,
+            filter: v8Filter,
+            check: v8Check,
+            maxBytecodeSize: v8MaxBytecode
+        });
+    }
+
+    /** Sets the exit code of a failed check, unless the script has set one */
+    conclude(result: RunResult): void {
+        // A code that the script has set, or '0', says more than the check's
+        const exitCode = process.exitCode ?? 0;
+        if (
+            result.v8Report?.check?.passed === false &&
+            Number(exitCode) === 0
+        ) {
+            process.exitCode = V8_CHECK_FAILED;
         }
-        if (script != null && v8Report) {
-            ({ result, lines: report } = await traceScript(script, result, {
-                call,
-                filter: v8Filter,
-                check: v8Check,
-                maxBytecodeSize: v8MaxBytecode
-            }));
-        }
-    } finally {
-        await writeJson(json, result, options.write ?? writeStdout);
     }
-
-    for (const line of report) {
-        print(line);
-    }
-    // A code that the script has set, or '0', says more than the check's
-    const exitCode = process.exitCode ?? 0;
-    if (result.v8Report?.check?.passed === false && Number(exitCode) === 0) {
-        process.exitCode = V8_CHECK_FAILED;
-    }
-
-    await options.after?.(print, result);
-
-    return result;
-}
-
-/** The results with the comparison of builds, if the run compares them */
-function compared(
-    result: RunResult,
-    comparison: Comparison | undefined
-): RunResult {
-    return comparison == null ? result : withComparison(result, comparison);
-}
-
-/** The builds' modules, as the command line named them */
-function modulesOf({ builds }: Comparison): Record<BuildName, string> {
-    return { base: builds.base.module, head: builds.head.module };
 }
 
 /**
@@ -318,24 +325,31 @@ async function measureTraced(
     const measured: Group[] = [];
 
     writeMarker({ bench: call, event: 'start' });
-    const result = await measureGroups(
-        groups,
-        {
-            ...options,
-            onRounds: (group, rounds) => {
-                if (rounds === 'timed') {
-                    measured.push(group);
+    let result: RunResult;
+    try {
+        result = await measureGroups(
+            groups,
+            {
+                ...options,
+                onRounds: (group, rounds) => {
+                    if (rounds === 'timed') {
+                        measured.push(group);
+                    }
+                    writeMarker({
+                        bench: call,
+                        event: rounds,
+                        group: measured.length - 1
+                    });
                 }
-                writeMarker({
-                    bench: call,
-                    event: rounds,
-                    group: measured.length - 1
-                });
-            }
-        },
-        runtime
-    );
-    writeMarker({ bench: call, event: 'end' });
+            },
+            runtime
+        );
+    } finally {
+        // A call that throws, as a variant's run can, is done measuring too:
+        // without its end, each call that a script makes after catching it
+        // would overlap it, and go unchecked
+        writeMarker({ bench: call, event: 'end' });
+    }
 
     writeMarker({
         bench: call,
@@ -427,14 +441,18 @@ interface TraceOptions {
 }
 
 /**
- * Runs the script again with V8's traces, with the arguments of this
- * process, and returns the results with V8's report, and the report's lines:
- * of the functions that the filter selects, of each variant's code, of
- * Turbofan's limits, and of the check, if asked for. It takes the scripts'
- * source maps from the traced run, which read them before its `bench()`
- * returned. The script's code after `bench()` runs in the traced run too,
- * and may delete a bundle. It reads the source maps of other scripts after
- * the run.
+ * Takes V8's report of this call from the traced run of the script, with
+ * the arguments of this process, and returns the results with V8's report,
+ * and the report's lines: of the functions that the filter selects, of each
+ * variant's code, of Turbofan's limits, and of the check, if asked for.
+ *
+ * The traced run runs the whole script once for the calls of `bench()` in
+ * this process, as `tracedRunOf()` describes, and each call reports on its
+ * own part of it, with its own filter and check. It takes the scripts'
+ * source maps from the traced run, which read them before each of its
+ * `bench()` calls returned. The script's code after `bench()` runs in the
+ * traced run too, and may delete a bundle. It reads the source maps of other
+ * scripts after the run.
  *
  * @throws {Error} If the traced run fails, or its traces have none of V8's
  * compilations, or its log none of its functions, as when V8 changed their
@@ -444,36 +462,34 @@ async function traceScript(
     script: string,
     measured: RunResult,
     { call, filter, check, maxBytecodeSize }: TraceOptions
-): Promise<{ result: RunResult; lines: string[] }> {
-    const traced = await runTraced(script, process.argv.slice(2));
-    const { marked, logged, sourceMaps, reports, isScript } =
-        await readTracedReport(script, traced, { filter });
+): Promise<TracedScript> {
+    const traced = await tracedRunOf(script, process.argv.slice(2));
+    const { marked, log, sourceMaps, isScript } = traced;
+    // The run's functions are shared by each call that reports on it. A
+    // copy keeps a call's results from changing those of another.
+    const reports = structuredClone(listedFunctions(traced, filter));
     const limits = await inliningLimits(check);
 
     // This call's part of the traced run, of its own groups
     const bench = marked.benches.get(call);
     const variants =
-        bench == null
-            ? undefined
-            : variantsV8(measured.groups, bench, logged, sourceMaps);
-    // Each group's timed rounds, where the traces place them
-    const timed = bench?.timed?.map((trace, i) => ({
-        name: measured.groups.at(i)?.name ?? '',
-        trace
-    }));
+        bench == null ? undefined : variantsV8(measured.groups, bench, log);
+    const timed = timedGroups(measured.groups, bench);
+    // Why the check has no timed rounds to check, from the same value that
+    // it takes its `deoptimizationsChecked` from, so that the two agree
+    const unchecked = timed == null ? (bench?.unplaced ?? 'unmarked') : null;
 
     const v8Report: V8Report = {
         script,
         filter: filter?.source ?? '',
         limits,
-        functions: reports.map(plainReport),
+        functions: Array.from(reports.values()),
         check:
             check && limits != null
-                ? checkFunctions(reports, timed, {
+                ? checkFunctions(reports, timed, log, {
                       limits,
                       maxBytecodeSize,
-                      isScript,
-                      sourceMaps
+                      isScript
                   })
                 : null
     };
@@ -481,7 +497,12 @@ async function traceScript(
 
     return {
         result,
-        lines: reportLines(reports, result, { filter, sourceMaps, isScript })
+        lines: reportLines(result, {
+            filter,
+            sourceMaps,
+            isScript,
+            unchecked
+        })
     };
 }
 
@@ -504,23 +525,26 @@ async function inliningLimits(check: boolean): Promise<InliningLimits | null> {
 /**
  * The lines of V8's report: its functions, each group's variants, Turbofan's
  * limits, and the check, if there's one, with paths relative to the
- * directory that the script runs in
+ * directory that the script runs in. `unchecked` says why the check didn't
+ * check for deoptimizations, or is null where it did.
  */
 function reportLines(
-    reports: FunctionReport[],
     { groups, v8Report }: RunResult & { v8Report: V8Report },
-    options: Pick<FormatOptions, 'filter' | 'sourceMaps'> &
-        Pick<VariantFormat, 'isScript'>
+    {
+        unchecked,
+        ...options
+    }: Pick<FormatOptions, 'filter' | 'sourceMaps'> &
+        Pick<VariantFormat, 'isScript'> & { unchecked: Unchecked | null }
 ): string[] {
-    const { script, limits, check } = v8Report;
+    const { script, functions, limits, check } = v8Report;
     const directory = process.cwd();
 
     return [
-        ...formatV8Report(reports, { ...options, script, directory }),
+        ...formatV8Report(functions, { ...options, script, directory }),
         ...formatVariants(groups, { directory, isScript: options.isScript }),
         '',
         formatLimits(limits),
-        ...(check == null ? [] : formatCheck(check, directory))
+        ...(check == null ? [] : formatCheck(check, directory, unchecked))
     ];
 }
 
@@ -539,17 +563,4 @@ function withReport(
             }))
         }))
     };
-}
-
-function printError(line: string): void {
-    console.error(line);
-}
-
-/** Prints nothing, as a run of `--processes` does */
-function drop(): void {
-    // The first process prints
-}
-
-function writeStdout(text: string): void {
-    process.stdout.write(text);
 }

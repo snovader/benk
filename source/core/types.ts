@@ -731,8 +731,10 @@ export interface V8VariantDeoptimization extends V8Deoptimization {
     count: number;
     /**
      * How many of them were in the timed rounds of the variant's group, or
-     * null where the traces can't place the timed rounds, as on Windows,
-     * where V8's traces reach stdout in chunks of the C runtime's buffer
+     * null where the traces can't place the timed rounds: on Windows, where
+     * V8's traces reach stdout in chunks of the C runtime's buffer, and for
+     * a `bench()` call that measured while another did, as V8's traces
+     * don't say which call they're of
      */
     timed: number | null;
 }
@@ -823,7 +825,8 @@ export interface V8Check {
     passed: boolean;
     /**
      * Whether it checked for deoptimizations in the timed rounds, which it
-     * can't where the traces can't place them, as on Windows
+     * can't where the traces can't place them: on Windows, and for a
+     * `bench()` call that measured while another did
      */
     deoptimizationsChecked: boolean;
     /** The user's limit of `--v8-max-bytecode`, or null */

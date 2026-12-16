@@ -3,7 +3,7 @@
 // globals that it adds, and, with three of its flags, the bytes of array
 // buffers. d8 has no `node:v8`, and nothing that adds back the heap bytes
 // that a collection frees, so the runtime counts no heap bytes.
-import { asyncTimerSource, timerSource } from '#source/core/timer-source';
+import { compileAsyncTimer, compileTimer } from '#source/compiling/timer-loops';
 import type {
     ArrayBufferMeter,
     AsyncTimer,
@@ -57,20 +57,6 @@ function smallIntegerBits(): 31 | 32 {
     return bytes[at + 1] === INT32_TAG ? 32 : 31;
 }
 
-type AsyncFunctionConstructor = new (...source: string[]) => AsyncTimer;
-
-const AsyncFunction = async function () {
-    // The constructor of async functions, which isn't a global
-}.constructor as AsyncFunctionConstructor;
-
-/**
- * The timer loops created in the process, which numbers each loop's source:
- * identical sources would share their compiled code and feedback through
- * V8's compilation cache. Node's runtime numbers its own, which d8 doesn't
- * load.
- */
-let timers = 0;
-
 /**
  * Times variants in d8, the V8 shell: each in a timer loop of its own,
  * compiled from a unique source, as `NodeRuntime` does. It counts no heap
@@ -103,20 +89,11 @@ export class D8Runtime implements Runtime {
     }
 
     createTimer(): Timer {
-        // oxlint-disable-next-line typescript/no-implied-eval -- A timer loop of its own for each variant
-        return new Function(
-            'run',
-            'repetitions',
-            timerSource(timers++)
-        ) as Timer;
+        return compileTimer();
     }
 
     createAsyncTimer(): AsyncTimer {
-        return new AsyncFunction(
-            'run',
-            'repetitions',
-            asyncTimerSource(timers++)
-        );
+        return compileAsyncTimer();
     }
 }
 

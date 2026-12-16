@@ -188,6 +188,31 @@ describe('bench', () => {
         }
     });
 
+    it('rejects --processes and --v8-report without a script to run again, before it measures', async () => {
+        // As in Node's REPL, whose process.argv has no script
+        const { argv } = process;
+        process.argv = [argv[0]];
+        try {
+            for (const option of [['--processes', '2'], ['--v8-report']]) {
+                let calls = 0;
+                const counted = { name: 'counted', run: () => calls++ };
+
+                const run = bench([{ name: 'group', variants: [counted] }], {
+                    args: [...QUICK, ...option],
+                    runtime: new FakeRuntime(),
+                    print: () => undefined
+                });
+
+                await expect(run).rejects.toThrow(
+                    `Expected a script to run again for ${option[0]}, as process.argv[1]`
+                );
+                expect(calls).toBe(0);
+            }
+        } finally {
+            process.argv = argv;
+        }
+    });
+
     it('writes the results as JSON to stdout for -, apart from the tables', async () => {
         const runtime = new FakeRuntime();
         const written: string[] = [];
@@ -407,13 +432,142 @@ describe('--v8-report', () => {
         });
 
         expect(code, stderr).toBe(0);
-        // Two traced runs. The first starts a benchmark that runs in two processes.
-        expect(runs).toBe(5);
+        // One traced run for both calls, which starts a benchmark that runs in two processes
+        expect(runs).toBe(4);
         const nested = JSON.parse(spawned) as RunResult;
         expect(nested.processes?.runs).toHaveLength(1);
         expect(nested.groups.map(group => group.name)).toStrictEqual(['crossing']);
     });
+    it("runs the script once with V8's traces for its calls, each with its own filter and check", async () => {
+        const { code, stderr, runs, results } = await runTracedCalls();
+
+        expect(code, stderr).toBe(0);
+        expect(runs).toStrictEqual(['first', 'traced']);
+        expect(results.map(result => result.groups[0].name)).toStrictEqual([
+            'whole',
+            'sums',
+            'checked'
+        ]);
+        expectEachVariantTraced(results);
+
+        const [whole, sums, checked] = results.map(result => expectPresent(result.v8Report));
+        expect(whole.functions.map(fn => fn.name)).toContain('sum');
+        expect([whole.filter, sums.filter, checked.filter]).toStrictEqual(['', '^sum$', '']);
+        expect(sums.functions.map(fn => fn.name)).toStrictEqual(['sum']);
+        expect([whole.check, sums.check]).toStrictEqual([null, null]);
+        expect(checked.check?.maxBytecodeSize).toBe(100000);
+        // The first call's results were changed after it returned
+        expect(checked.functions.map(fn => fn.name)).toContain('sum');
+        for (const { functions } of [sums, checked]) {
+            expect(
+                functions.filter(fn => fn.name === 'changed' || fn.tiers.length === 0)
+            ).toStrictEqual([]);
+        }
+    });
+
+    it('shares the traced run between overlapping calls', async () => {
+        const { code, stderr, runs, results } = await runTracedCalls('overlapping');
+
+        expect(code, stderr).toBe(0);
+        expect(runs).toStrictEqual(['first', 'traced']);
+        expect(results.map(result => result.groups[0].name).sort()).toStrictEqual([
+            'checked',
+            'sums',
+            'whole'
+        ]);
+        expectEachVariantTraced(results);
+    });
+
+    it('runs the script again for a later call after its traced run failed', async () => {
+        const { code, stderr, runs, results, error } = await runTracedCalls('fails-once');
+
+        expect(code, stderr).toBe(0);
+        expect(runs).toStrictEqual(['first', 'traced', 'traced']);
+        expect(error).toMatch(/^Error: Expected the traced run of .* to exit with 0, got 1$/);
+        // The failed call wrote its results without the report
+        expect(results.map(result => result.v8Report != null)).toStrictEqual([false, true, true]);
+        expectEachVariantTraced(results.slice(1));
+    });
+
+    it('runs the script again for a later call after the environment changed, which the traced run inherits', async () => {
+        const { code, stderr, runs, results } = await runTracedCalls('switches');
+
+        expect(code, stderr).toBe(0);
+        expect(runs).toStrictEqual(['first', 'traced', 'traced']);
+        expectEachVariantTraced(results);
+
+        // The first call's `after` selected `replacement()` for the later calls
+        const [whole, , checked] = results.map(result =>
+            expectPresent(result.v8Report).functions.map(fn => fn.name)
+        );
+        expect(whole).toContain('sum');
+        expect(whole).not.toContain('replacement');
+        expect(checked).toContain('replacement');
+        expect(checked).not.toContain('sum');
+    });
+
+    it("runs the script once with V8's traces for a single call", async () => {
+        const { code, stderr, runs, results } = await runTracedCalls('one');
+
+        expect(code, stderr).toBe(0);
+        expect(runs).toStrictEqual(['first', 'traced']);
+        expect(results.map(result => result.groups[0].name)).toStrictEqual(['whole']);
+        expectEachVariantTraced(results);
+    });
 });
+
+/** The script of the tests of a traced run for several calls of `bench()` */
+const TRACED_CALLS = join('test', 'fixtures', 'traced-calls.ts');
+
+/**
+ * Runs `TRACED_CALLS` with `--v8-report` and `--json -`, in a mode of its
+ * own, in a directory where it counts its runs, and returns its runs, each
+ * call's results, and the error of a call that failed, if one did
+ */
+async function runTracedCalls(mode?: string): Promise<{
+    code: number;
+    stderr: string;
+    runs: string[];
+    results: RunResult[];
+    error: string;
+}> {
+    const directory = await mkdtemp(join(tmpdir(), 'benk-'));
+    try {
+        const counter = join(directory, 'runs');
+        const { code, lines, stderr } = await runScriptWithCode(
+            TRACED_CALLS,
+            ['--v8-report', '--json', '-'],
+            [],
+            { TRACED_CALLS: mode, TRACED_CALLS_RUNS: counter }
+        );
+        const results = lines
+            .join('\n')
+            .split(/\n(?=\{)/)
+            .filter(json => json.trim() !== '')
+            .map(json => JSON.parse(json) as RunResult);
+
+        return {
+            code,
+            stderr,
+            runs: (await readFile(counter, 'utf8')).trimEnd().split('\n'),
+            results,
+            error: await readFile(join(directory, 'error'), 'utf8').catch(() => '')
+        };
+    } finally {
+        await rm(directory, { recursive: true });
+    }
+}
+
+/** Checks that the traces tie each variant of the results to its `run` */
+function expectEachVariantTraced(results: RunResult[]): void {
+    for (const { groups } of results) {
+        for (const { name, variants } of groups) {
+            expect(
+                variants.map(variant => [name, variant.name, variant.v8?.run != null])
+            ).toStrictEqual(variants.map(variant => [name, variant.name, true]));
+        }
+    }
+}
 
 describe('--v8-check', () => {
     it("fails the run with exit code 2 for a function over Turbofan's limit", async () => {
@@ -450,6 +604,69 @@ describe('--v8-check', () => {
                 ? "V8 check passed: no hot function of the report is over Turbofan's limit."
                 : "V8 check passed: no hot function of the report is over Turbofan's limit, and none deoptimized in the timed rounds."
         );
+    });
+
+    it("doesn't check deoptimizations of overlapping calls, and says why, in the JSON and the text", async () => {
+        const { code, lines, stderr } = await runProcesses(['--v8-check', '--json', '-'], {
+            PROCESSES_OVERLAP: '1'
+        });
+        // The script prints its run's number first, and each call writes its JSON
+        const results = lines
+            .slice(1)
+            .join('\n')
+            .trimEnd()
+            .split(/\n(?=\{)/)
+            .map(text => JSON.parse(text) as RunResult);
+        // Windows buffers V8's traces, which places no call's traces
+        const unchecked =
+            process.platform === 'win32'
+                ? "  Deoptimizations weren't checked: V8's traces reached stdout in chunks of the C runtime's buffer, as Node buffers it on Windows, so the timed rounds can't be placed among them."
+                : "  Deoptimizations weren't checked: this call of bench() measured while another call of it did, and V8's traces don't say which call a deoptimization was in, so the timed rounds can't be placed among them.";
+
+        expect(code, stderr).toBe(0);
+        expect(results.map(result => result.groups[0].name).toSorted()).toStrictEqual([
+            'crossing',
+            'pairs'
+        ]);
+        for (const { groups, v8Report } of results) {
+            expect(v8Report?.check).toStrictEqual({
+                passed: true,
+                deoptimizationsChecked: false,
+                maxBytecodeSize: null,
+                failures: []
+            });
+            const timed = groups.flatMap(group =>
+                group.variants.flatMap(({ v8 }) =>
+                    expectPresent(v8).deoptimizations.map(deoptimization => deoptimization.timed)
+                )
+            );
+            expect(timed).toStrictEqual(timed.map(() => null));
+        }
+        // With --json -, the tables and the report go to stderr
+        expect(
+            stderr
+                .split(/\r?\n/)
+                .filter(line => line.startsWith("  Deoptimizations weren't checked"))
+        ).toStrictEqual([unchecked, unchecked]);
+    });
+
+    it('checks deoptimizations of a call after one that threw, which the script caught', async () => {
+        const { code, lines, stderr } = await runScriptWithCode(
+            join('test', 'fixtures', 'failed-call.ts'),
+            ['--v8-check', '--json', '-', ...QUICK]
+        );
+        // Only the second call returns, and writes its JSON
+        const result = JSON.parse(lines.join('\n')) as RunResult;
+
+        expect(code, stderr).toBe(0);
+        expect(result.groups.map(group => group.name)).toStrictEqual(['measures']);
+        // Windows buffers V8's traces, among which the timed rounds can't be placed
+        expect(result.v8Report?.check).toStrictEqual({
+            passed: true,
+            deoptimizationsChecked: process.platform !== 'win32',
+            maxBytecodeSize: null,
+            failures: []
+        });
     });
 
     it('writes the report into the JSON, with what V8 did with each variant', async () => {
@@ -704,6 +921,24 @@ describe('--processes', () => {
         expect((JSON.parse(spawned) as RunResult).groups.map(group => group.name)).toStrictEqual([
             'crossing'
         ]);
+    });
+
+    it("runs the script once with V8's traces after the other processes, for each call", async () => {
+        const { code, stderr, runs, json } = await runProcesses([
+            '--processes',
+            '2',
+            '--v8-report',
+            '--json',
+            'results.json'
+        ]);
+        const result = JSON.parse(json) as RunResult;
+
+        expect(code, stderr).toBe(0);
+        // The first run, the second process, and one traced run for both calls
+        expect(runs).toBe(3);
+        expect(result.groups.map(group => group.name)).toStrictEqual(['crossing']);
+        expect(result.processes?.runs).toHaveLength(1);
+        expect(result.v8Report?.script.endsWith(PROCESSES)).toBe(true);
     });
 
     it('reports on V8 after the ratios across processes, and records both', async () => {

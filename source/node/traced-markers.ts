@@ -14,6 +14,11 @@
 // it's buffered, as on Windows, `markersInOrder()` says why the markers
 // fall elsewhere, and the reader uses only what they say, not where they
 // are.
+//
+// V8's lines don't say which `bench()` call they're of. Where calls measure
+// at the same time, as when a script starts one before another has
+// returned, the markers can't tell one call's lines from another's, so the
+// reader places neither's, as `readTracedOutput()` describes.
 import { writeSync } from 'node:fs';
 import type { Role } from '#source/core/types';
 import { parseTrace, type SourcePosition, type V8Trace } from './v8-trace.ts';
@@ -62,6 +67,16 @@ export type Marker =
           groups: TracedGroup[];
       };
 
+/**
+ * Why the markers don't place a call's traces:
+ *
+ * - `buffered`: the markers fall out of order among V8's lines, as on
+ *   Windows, as `markersInOrder()` describes.
+ * - `overlapped`: the call measured while another call of the process did,
+ *   and V8's lines don't say which call they're of.
+ */
+export type Unplaced = 'buffered' | 'overlapped';
+
 /** What a traced run's stdout has of a `bench()` call of it */
 export interface TracedBench {
     /**
@@ -75,6 +90,8 @@ export interface TracedBench {
      * deoptimizations. None where the markers don't place them.
      */
     timed: V8Trace[] | undefined;
+    /** Why the markers don't place its traces, or null where they do */
+    unplaced: Unplaced | null;
     /** Its groups, as the run measured them, or none if it didn't say */
     groups: TracedGroup[] | undefined;
 }
@@ -127,6 +144,13 @@ export function markersInOrder(): boolean {
  * traces by them: each `bench()` call's, and each of its groups' timed
  * rounds'. It doesn't where they don't: each call then has all of the
  * traces, and none of timed rounds.
+ *
+ * Nor does it place the traces of a call that measured while another did,
+ * from its `start` to its `end`, as V8's lines don't say which call they're
+ * of: it treats each such call, the earlier too, as where the markers fall
+ * out of order. A call that measured alone keeps its own traces, before or
+ * after others that overlapped. A call's `variants`, which come after its
+ * `end`, measure nothing, and overlap no other call.
  *
  * A marker in order still falls within a line of the output now and then:
  * in one run in CI, on Linux with Node 24.22.3, against none in 22 runs
@@ -214,7 +238,10 @@ function markerOf(json: string): Marker | undefined {
     }
 }
 
-/** A part of the output between two markers, and where it is */
+/**
+ * A part of the output between two markers, and where it is: in the call
+ * that measured alone, if one did, and in its group's timed rounds
+ */
 interface Segment {
     bench: number | undefined;
     group: number | undefined;
@@ -230,9 +257,14 @@ class Segments {
     readonly #segments: Segment[] = [];
     readonly #groups = new Map<number, TracedGroup[]>();
     readonly #benches = new Set<number>();
+    /**
+     * The calls that are measuring, by their numbers, each with the group
+     * whose rounds are timed, if one's are
+     */
+    readonly #measuring = new Map<number, number | undefined>();
+    /** The calls that measured while another did */
+    readonly #overlapped = new Set<number>();
     #text = '';
-    #bench: number | undefined;
-    #group: number | undefined;
 
     constructor(placed: boolean) {
         this.#placed = placed;
@@ -255,16 +287,16 @@ class Segments {
 
         switch (marker.event) {
             case 'start':
-                this.#bench = marker.bench;
+                this.#start(marker.bench);
                 break;
             case 'timed':
-                this.#group = marker.group;
+                this.#measuring.set(marker.bench, marker.group);
                 break;
             case 'done':
-                this.#group = undefined;
+                this.#measuring.set(marker.bench, undefined);
                 break;
             case 'end':
-                this.#bench = undefined;
+                this.#measuring.delete(marker.bench);
                 break;
             case 'variants':
                 this.#groups.set(marker.bench, marker.groups);
@@ -278,13 +310,15 @@ class Segments {
         const trace = joined(this.#segments.map(segment => segment.trace));
         const benches = new Map<number, TracedBench>();
         for (const bench of this.#benches) {
+            const unplaced = this.#unplaced(bench);
             benches.set(
                 bench,
-                this.#placed
+                unplaced == null
                     ? this.#benchOf(bench)
                     : {
                           trace,
                           timed: undefined,
+                          unplaced,
                           groups: this.#groups.get(bench)
                       }
             );
@@ -294,13 +328,40 @@ class Segments {
     }
 
     /**
+     * Starts measuring a call, which overlaps each call that is measuring,
+     * as each of those overlaps it
+     */
+    #start(bench: number): void {
+        if (this.#measuring.size > 0) {
+            this.#overlapped.add(bench);
+            for (const other of this.#measuring.keys()) {
+                this.#overlapped.add(other);
+            }
+        }
+
+        this.#measuring.set(bench, undefined);
+    }
+
+    #unplaced(bench: number): Unplaced | null {
+        if (!this.#placed) {
+            return 'buffered';
+        }
+
+        return this.#overlapped.has(bench) ? 'overlapped' : null;
+    }
+
+    /**
      * Parses the text since the last marker, which a compilation or a
-     * deoptimization doesn't span, as V8 writes each while JavaScript waits
+     * deoptimization doesn't span, as V8 writes each while JavaScript waits.
+     * It's of a call only where that call is the one measuring: text while
+     * several are is of no call, as each of them overlapped.
      */
     #close(): void {
+        const [measuring] = this.#measuring.size === 1 ? this.#measuring : [];
+
         this.#segments.push({
-            bench: this.#bench,
-            group: this.#group,
+            bench: measuring?.[0],
+            group: measuring?.[1],
             trace: parseTrace(this.#text)
         });
         this.#text = '';
@@ -318,6 +379,7 @@ class Segments {
         return {
             trace: joined(segments.map(segment => segment.trace)),
             timed: Array.from(timed, trace => trace ?? EMPTY),
+            unplaced: null,
             groups: this.#groups.get(bench)
         };
     }

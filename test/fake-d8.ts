@@ -15,14 +15,20 @@
 //   with 1.
 // - `fails-traced`: as `replay`, but the traced run prints an error, and
 //   exits with 1.
-// - `measures`: as `replay`, but a run other than the traced one measures a
-//   group with the fake runtime, as `@snovader/benk/d8`'s `bench()` would,
-//   and writes its results to the file of the script's `--json`. The group's
-//   `other` takes 100 ns a call in the first run, and 10 ns more in each
-//   after it, against `base`'s 50 ns, as the runs recorded in `FAKE_D8_ARGS`
-//   count.
+// - `measures`: as `replay`, but a run other than the traced one runs the
+//   scripts that `-e` gives it, and measures a group with the fake runtime,
+//   as a call of `@snovader/benk/d8`'s `bench()` would, and records its
+//   results in the file that benk-d8 names for a run of `--processes`. The
+//   group's `other` takes 100 ns a call in the first run, and 10 ns more in
+//   each after it, against `base`'s 50 ns, as the runs recorded in
+//   `FAKE_D8_ARGS` count.
+// - `measures-twice`: as `measures`, but each run measures a second group,
+//   `second pair`, as a second call of `bench()` would, and records it too.
+// - `measures-fewer`: as `measures-twice`, but each run after the first
+//   records only the first call.
 // - `measures-then-fails`: as `measures`, but each run after the first
-//   prints an error, and exits with 1.
+//   prints `PRINTED_LINES` lines of its own, then an error, and exits
+//   with 1.
 // - `compares`: a run other than the traced one runs the scripts that `-e`
 //   gives it, and then `@snovader/benk/d8`'s `compareBuilds()` on the builds of
 //   `fixtures/builds/`, with the fake runtime, and with d8's globals that
@@ -32,7 +38,9 @@
 // With `FAKE_D8_ARGS`, it appends its arguments to that file, as a line of
 // JSON for each run.
 import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
-import { formatJson, measureGroups } from '@snovader/benk';
+import { measureGroups } from '@snovader/benk';
+import { formatProcessRecord } from '#source/core/processes';
+import { D8_PROCESS_RUN, type D8ProcessRun } from '#source/d8/process-run';
 import { FakeRuntime } from './fake-runtime.ts';
 import type * as Builds from './fixtures/builds/base.ts';
 import { fixture, D8_VERSION } from './v8-fixtures.ts';
@@ -43,6 +51,13 @@ const ERROR = [
     'Error: boom',
     '    at /project/bench.mjs:2:7'
 ];
+
+/**
+ * The lines that a run of `measures-then-fails` prints before its error,
+ * from `printed 0001` to `printed 4000`: more than benk-d8 keeps of a later
+ * run's stdout
+ */
+const PRINTED_LINES = 4000;
 
 const LOGFILE = '--logfile=';
 
@@ -67,7 +82,7 @@ if (mode === 'fails') {
     console.log('d8 ran the script');
 }
 
-/** Measures as the mode `measures` says, or fails after the first run */
+/** Measures as the mode says, or fails after the first run */
 async function measure(): Promise<void> {
     // This run's line is the last that the file has
     const before =
@@ -75,29 +90,57 @@ async function measure(): Promise<void> {
             .trimEnd()
             .split('\n').length - 1;
     if (before > 0 && mode === 'measures-then-fails') {
+        for (let line = 1; line <= PRINTED_LINES; line++) {
+            console.log(`printed ${String(line).padStart(4, '0')}`);
+        }
         fail();
         return;
     }
 
-    const options = args.slice(args.indexOf('--') + 1);
-    const json = options[options.indexOf('--json') + 1];
+    runShellScripts();
+    const processRun = (globalThis as Record<symbol, unknown>)[
+        Symbol.for(D8_PROCESS_RUN)
+    ] as D8ProcessRun | undefined;
+    const twice =
+        mode === 'measures-twice' ||
+        (mode === 'measures-fewer' && before === 0);
     const nanoseconds = 100 + 10 * before;
     const runtime = new FakeRuntime();
-    const result = await measureGroups(
-        [
-            {
-                name: 'pair',
-                variants: [
-                    runtime.variant('base', 50),
-                    runtime.variant('other', nanoseconds)
-                ]
-            }
-        ],
-        { rounds: 6, warmupRounds: 1, sampleTime: 0.01, runtime }
-    );
+    const records: string[] = [];
+
+    for (const [call, name] of (twice
+        ? ['pair', 'second pair']
+        : ['pair']
+    ).entries()) {
+        const result = await measureGroups(
+            [
+                {
+                    name,
+                    variants: [
+                        runtime.variant('base', 50),
+                        runtime.variant('other', nanoseconds)
+                    ]
+                }
+            ],
+            { rounds: 6, warmupRounds: 1, sampleTime: 0.01, runtime }
+        );
+        records.push(formatProcessRecord(call, result));
+    }
 
     console.log(`d8 measured other in ${nanoseconds} ns`);
-    writeFileSync(json, formatJson(result));
+    if (processRun != null) {
+        writeFileSync(processRun.file, records.join(''));
+    }
+}
+
+/** Runs the scripts that `-e` gives d8, before the script that it's run on */
+function runShellScripts(): void {
+    for (const [i, arg] of args.entries()) {
+        if (arg === '-e') {
+            // oxlint-disable-next-line typescript/no-implied-eval -- d8 runs the script that -e gives it
+            (new Function(args[i + 1]) as () => void)();
+        }
+    }
 }
 
 /**
@@ -106,12 +149,7 @@ async function measure(): Promise<void> {
  * options
  */
 async function compare(): Promise<void> {
-    for (const [i, arg] of args.entries()) {
-        if (arg === '-e') {
-            // oxlint-disable-next-line typescript/no-implied-eval -- d8 runs the script that -e gives it
-            (new Function(args[i + 1]) as () => void)();
-        }
-    }
+    runShellScripts();
     Object.assign(globalThis, {
         print: (line: string) => console.log(line),
         printErr: (line: string) => console.error(line),

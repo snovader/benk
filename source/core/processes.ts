@@ -25,6 +25,36 @@ import type {
     VariantAcrossProcesses
 } from './types.ts';
 
+/**
+ * A line of the file that a run of `--processes` records its results in,
+ * for the process that started it: a call of `bench()`, by its number in
+ * the run, from 0, and what the host records of its results. A run records
+ * a line as each call ends, so that the file has the calls that ended
+ * before one that fails.
+ */
+export function formatProcessRecord(call: number, recorded: object): string {
+    return `${JSON.stringify([call, recorded])}\n`;
+}
+
+/**
+ * What a run recorded of each call of `bench()`, by the call's number, from
+ * the text of its file, as `formatProcessRecord()` wrote its lines. Calls
+ * can end in another order than they started in, and a call that didn't
+ * end has no record.
+ */
+export function parseProcessRecords<R>(text: string): R[] {
+    const calls: R[] = [];
+    for (const line of text.split('\n')) {
+        if (line !== '') {
+            // Written by `formatProcessRecord()`, in the run
+            const [call, recorded] = JSON.parse(line) as [number, R];
+            calls[call] = recorded;
+        }
+    }
+
+    return calls;
+}
+
 /** The fewest processes whose ratios have a median */
 const MEDIAN_PROCESSES = 3;
 

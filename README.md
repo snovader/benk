@@ -851,7 +851,8 @@ What the other processes do:
    What it writes to stderr does, as an error does.
 5. A script that calls `bench()` more than once makes each call in each process.
    Each call of the first process takes the other processes' results from the
-   same runs, so the script runs n times in all.
+   same runs, so the script runs n times in all, and once more with
+   `--v8-report`.
 6. If a run in another process fails, or measures other groups or variants than
    the first, `bench()` writes the JSON without the other processes, and then
    throws.
@@ -864,7 +865,8 @@ With the other options:
   processes go to stderr, with the others.
 - `--v8-report` runs the traced run after the other processes, and prints the
   report after the tables across processes. The report is of one traced run, a
-  process of its own.
+  process of its own, which each call takes its report from, as
+  [The traced run](#the-traced-run) describes.
 
 Each process adds about as long as the script takes alone. These are 3 runs of
 each, on the same machine. The first two were run from this repository, with
@@ -1371,6 +1373,44 @@ every variant's rounds by 60% or more, and no note was found.
 A script in d8 gets the same report through the command `benk-d8`, as
 [In d8](#in-d8) describes.
 
+### The traced run
+
+The traced run is the whole script, run once more in a child Node process. Its
+calls of `bench()` measure as the first run's do, but print nothing, write no
+JSON, and don't call `after`. The script's other code runs in it too, such as
+code that writes files.
+
+A script that calls `bench()` more than once is traced once for all of its
+calls. The first call to ask starts the traced run, and calls that overlap it
+wait for the same run. Later calls take their reports from it. So the script
+runs twice in all, or n + 1 times with `--processes <n>`, unless its environment
+changes between calls, as below.
+
+The traced run marks each call's part of the traces. Some of a call's report is
+of that part, and some is of the whole run, with every call's functions:
+
+| Part of the report                                                         | Of                   |
+| -------------------------------------------------------------------------- | -------------------- |
+| The functions, with their tiers, inlining and deoptimizations              | The whole traced run |
+| The check of their sizes against Turbofan's limits and `--v8-max-bytecode` | The whole traced run |
+| Each variant's `run`, its timer loops and their deoptimizations            | The call's own part  |
+| The check of deoptimizations in the timed rounds                           | The call's own part  |
+
+Each call applies its own `--v8-filter`, `--v8-check` and `--v8-max-bytecode`.
+So a call's check can fail on a function that only another call runs. Narrow it
+with `--v8-filter`, or put the call in a script of its own.
+
+The traced run inherits the working directory and the environment. A later call
+takes its report from an earlier traced run only where both are as they were for
+that run. Otherwise it runs the script again with V8's traces, as after an
+`after` that sets a variable that the next call reads. Nothing else is compared:
+a later call that reads a file that an earlier `after` wrote takes its report
+from a run that read the file as it was before.
+
+If the traced run fails, the call that waited for it writes its results without
+the report, and throws. A script that catches the error and calls `bench()`
+again starts another traced run for that call.
+
 ### Reading the report
 
 These lines are of the report of this repository's
@@ -1448,10 +1488,19 @@ one fails:
 
 A script's top level isn't checked for its size, as it isn't inlined.
 `--v8-filter` selects the functions that it checks, as it selects those that the
-report lists. On Windows, it doesn't check for deoptimizations, as the report
-can't place the timed rounds among V8's traces there, as
-[What the traced run changes](#what-the-traced-run-changes) describes. It says
-so in a line after its result.
+report lists.
+
+Where the report can't place the timed rounds among V8's traces, the check
+doesn't check for deoptimizations. It still checks sizes, and says why in a line
+after its result. That's so on Windows, and for a call of `bench()` that
+measured while another call did, as
+[What the traced run changes](#what-the-traced-run-changes) describes. Await
+each call before the next to have each checked:
+
+```text
+V8 check passed: no hot function of the report is over Turbofan's limit.
+  Deoptimizations weren't checked: this call of bench() measured while another call of it did, and V8's traces don't say which call a deoptimization was in, so the timed rounds can't be placed among them.
+```
 
 A run whose check fails exits with 2. A run that throws exits with 1, as Node
 exits on an error. `bench()` sets `process.exitCode`, unless the script has set
@@ -1510,14 +1559,14 @@ With `--v8-report`, the results have the report too, so `bench()` writes the
 JSON after the traced run. If the traced run fails, it writes the results
 without the report, and then throws.
 
-| Field                | What it has                                                                                                                                                                                                                                                       |
-| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `v8Report.script`    | The path of the script that was traced.                                                                                                                                                                                                                           |
-| `v8Report.filter`    | The source of `--v8-filter`, or `''`.                                                                                                                                                                                                                             |
-| `v8Report.limits`    | Turbofan's limits, as `maxInlinedBytecodeSize`, `maxInlinedBytecodeSizeCumulative` and `maxInlinedBytecodeSizeSmall`, or `null` where `node --v8-options` didn't print them.                                                                                      |
-| `v8Report.functions` | The functions that the report lists: each one's `name`, `position` and `bytecodeSize`, its `tiers` and `deoptimizations`, and Turbofan's decisions of its `callees` and `callers`.                                                                                |
-| `v8Report.check`     | Whether it `passed`, whether `deoptimizationsChecked`, the `maxBytecodeSize` of `--v8-max-bytecode`, and the `failures`, of the `kind` `'over budget'`, `'over limit'` or `'deoptimized'`. `null` without `--v8-check`.                                           |
-| A variant's `v8`     | Its `run`, its `runTiers`, its `loops` and their `loopTiers`, Turbofan's decisions of `inlining` into them, the `deoptimizations` of each `code`, `'run'` or `'loop'`, with how many were `timed`, or `null` on Windows, and the variants that it's `sharedWith`. |
+| Field                | What it has                                                                                                                                                                                                                                                                                   |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `v8Report.script`    | The path of the script that was traced.                                                                                                                                                                                                                                                       |
+| `v8Report.filter`    | The source of `--v8-filter`, or `''`.                                                                                                                                                                                                                                                         |
+| `v8Report.limits`    | Turbofan's limits, as `maxInlinedBytecodeSize`, `maxInlinedBytecodeSizeCumulative` and `maxInlinedBytecodeSizeSmall`, or `null` where `node --v8-options` didn't print them.                                                                                                                  |
+| `v8Report.functions` | The functions that the report lists: each one's `name`, `position` and `bytecodeSize`, its `tiers` and `deoptimizations`, and Turbofan's decisions of its `callees` and `callers`.                                                                                                            |
+| `v8Report.check`     | Whether it `passed`, whether `deoptimizationsChecked`, the `maxBytecodeSize` of `--v8-max-bytecode`, and the `failures`, of the `kind` `'over budget'`, `'over limit'` or `'deoptimized'`. `null` without `--v8-check`.                                                                       |
+| A variant's `v8`     | Its `run`, its `runTiers`, its `loops` and their `loopTiers`, Turbofan's decisions of `inlining` into them, the `deoptimizations` of each `code`, `'run'` or `'loop'`, with how many were `timed`, or `null` where the timed rounds can't be placed, and the variants that it's `sharedWith`. |
 
 A position has its script's `url`, as V8 names it, and a `line` and a `column`
 from 1, in the source that a source map names. A `bytecodeSize` or a `position`
@@ -1760,23 +1809,36 @@ describes it in Node, but runs d8 once for each process:
 npx benk-d8 bench.mjs -- --processes 5
 ```
 
-- Each of d8's runs prints its tables, and writes its results to a temporary
-  file of benk-d8's, by `--json`, in place of the script's. Only the first run's
-  output shows.
-- benk-d8 marks the runs after the first before the script loads, as it marks
-  the traced run. Their `bench()` doesn't call `after`, as in Node. The first
-  run's `bench()` calls it, with that run's results, whose `processes` is null,
-  before benk-d8 prints the tables across processes. In Node, `after` comes
-  after those tables, and has the other processes' results too.
-- For multiple processes the bundle and benk-d8 must use the same result schema.
-  If they differ, rebuild the script with the version of benk that supplies
-  benk-d8.
-- benk-d8 then prints the tables across processes, and writes the results where
-  the script's `--json` says, with the other processes'.
-- d8 writes the file at each call of `bench()`, so the results and the ratios
-  across processes are of the script's last call, as `--json` alone writes them.
-- If the first run fails, benk-d8 exits with d8's code. If another fails, or
-  measures other groups, benk-d8 prints an error, and exits with 1.
+- benk-d8 tells each run what it is before the script loads, as it marks the
+  traced run. Each run's `bench()` then records the results of each of its calls
+  in a temporary file of benk-d8's, as the other processes do in Node.
+- Only the first run's output shows. The runs after it print nothing, write no
+  JSON and don't call `after`, as in Node. The first run's `bench()` calls it,
+  with that run's results, whose `processes` is null, before benk-d8 prints the
+  tables across processes. In Node, `after` comes after those tables, and has
+  the other processes' results too.
+- For multiple processes the bundle and benk-d8 must be of the same version of
+  benk. If they differ, rebuild the script with the version of benk that
+  supplies benk-d8. A bundle older than benk-d8 records no calls, and benk-d8
+  says to rebuild it. A bundle newer than benk-d8 throws in the second run,
+  before it measures, and benk-d8 prints d8's error and says that the run
+  failed.
+- After the last run, benk-d8 prints the tables across processes of each call of
+  `bench()`, in the calls' order, and writes each call's results where the
+  script's `--json` says, with the other processes'. A file then has the last
+  call's, as in Node, and stdout has each call's, one after another. In Node,
+  each call's tables across processes follow its own tables: in d8, the first
+  run has ended by the time the others have measured.
+- If the first run fails, benk-d8 exits with d8's code. If another fails,
+  measures other groups, or calls `bench()` fewer times, benk-d8 prints an
+  error, and exits with 1.
+- d8 prints an uncaught error to stdout, which benk-d8 hides for the runs after
+  the first. If one of them fails, benk-d8 prints the end of its stdout to
+  stderr, before its own error. It keeps the last 16,384 characters, from the
+  start of a line, so what the script printed before the error may show too. A
+  script whose variant threw only in the second of 3 runs, in Homebrew's d8
+  16.0.141.13, had stderr end with d8's error and its stack, and then
+  `benk-d8: Error: Expected run 2 of 3 of bench.mjs in d8 to exit with 0, got 1`.
 
 In one run of `bench.mjs` on the same machine, with Homebrew's d8 15.8.62.9,
 `reduce`'s ratios ranged 4.44–4.50 in 5 processes. benk-d8 took 1.34 s, and d8
@@ -1866,6 +1928,15 @@ What the report can't show in d8:
      variant's `timed` is `null`, and the check doesn't check for
      deoptimizations, and says so. With several calls of `bench()`, each call's
      variants are tied to the loops of all of them.
+   - V8's lines don't say which call of `bench()` they're of. A script that
+     starts a call before another has returned, as with `Promise.all()`, can
+     have both measure at the same time. The report places no trace of a call
+     that measured while another did, the earlier call too. It reads each such
+     call as on Windows: its variants' `timed` are `null`, its check doesn't
+     check for deoptimizations, and says so, and its variants are tied to the
+     loops of all calls. A call that measured alone, before or after, keeps its
+     own traces. A call that is done measuring doesn't overlap one that starts
+     after it, even while it reads where its variants' `run`s start.
 3. Once it has measured, its `bench()` reads where each variant's `run` starts,
    and the source maps of the scripts that V8 has compiled, for the report. It
    reads them through Node's [inspector](https://nodejs.org/api/inspector.html),
@@ -1907,7 +1978,8 @@ What the report can't show in d8:
 - Sparkplug's compilations, which `--trace-opt` doesn't print.
 - A timer loop that the traces don't tie to its variant, as
   [By variant](#by-variant) describes.
-- Where the timed rounds were among V8's traces, on Windows, as
+- Where the timed rounds were among V8's traces, on Windows, and for calls of
+  `bench()` that measured at the same time, as
   [What the traced run changes](#what-the-traced-run-changes) describes.
 - In d8, the lines by variant and the check, as [In d8](#in-d8) describes.
 
