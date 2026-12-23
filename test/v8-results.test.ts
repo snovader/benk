@@ -615,7 +615,7 @@ describe('overlapping calls of bench()', () => {
     const schedules = fc
         .tuple(
             fc.array(fc.integer({ min: 1, max: 2 }), { minLength: 1, maxLength: 4 }),
-            fc.infiniteStream(fc.nat())
+            fc.iterator(fc.nat(), { minLength: Number.POSITIVE_INFINITY })
         )
         .map(([groupCounts, picks]) => interleaved(groupCounts, picks))
         .chain(markers =>
@@ -867,7 +867,10 @@ describe('checkFunctions', () => {
         }
     );
 
-    it.prop([fc.constantFrom(...VERSIONS), fc.infiniteStream(fc.boolean())])(
+    it.prop([
+        fc.constantFrom(...VERSIONS),
+        fc.iterator(fc.boolean(), { minLength: Number.POSITIVE_INFINITY })
+    ])(
         "fails each deoptimization of a listed function in a group's timed rounds",
         (version, chosen) => {
             const { trace, reports, log } = listed(version);
